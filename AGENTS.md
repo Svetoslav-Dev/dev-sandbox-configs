@@ -1,0 +1,107 @@
+# AGENTS.md — Dev Sandbox Configs
+
+## Local handoff
+
+If `.ai-handoff.md` exists, read it for the latest local progress and outstanding checks. It is Git-ignored and may be absent in another checkout. Verify its claims against the repository.
+
+## Purpose
+
+This repository documents and versions **development containers and restricted launchers for AI coding agents**, including Claude Code and OpenAI Codex. The host is primarily Debian Linux; Windows 11 users should follow the WSL2 guidance. The Docker images provide tools; the launchers enforce the intended project-scoped runtime policy.
+
+This is a **configuration repository**, not a place to store AI account credentials, private workspaces, or live Docker volumes.
+
+## Documentation examples and images
+
+Include practical, copyable examples when they help explain installation, launch commands, or troubleshooting. Use placeholder values and clearly state any prerequisites. Add diagrams or images when they make a workflow or security boundary easier to understand, and provide descriptive text so the guidance remains accessible without them. Never include credentials, private project data, or machine-specific secrets in examples or images.
+
+## Repository layout
+
+- `docker/claude-php/Dockerfile`: PHP / Laravel Claude toolchain (locally built as `claude-safe-php:2`).
+- `docker/claude-desktop/Dockerfile`: Rust / Tauri toolchain (locally built as `claude-safe-desktop`).
+- `docker/codex-dev/Dockerfile`: Codex development toolchain (locally built as `codex-safe-dev`).
+- `launchers/`: reviewed launcher scripts, intended for installation in `~/.local/bin/`.
+- `docs/installation.md`: Debian setup, image builds, Bash aliases, and launch instructions.
+- `docs/windows.md`: Windows 11 + WSL2 setup, path considerations, and shell commands.
+- `docs/authentication.md`: persistent sign-in, Docker named volumes, and auth troubleshooting.
+- `docs/security.md`: trust boundaries and hardening rules.
+- `docs/troubleshooting.md`: known errors and safe diagnostics.
+
+**Check the actual Dockerfile and launcher before using an image name above.** An existing workstation may use a different image name or configuration.
+
+## Non-negotiable safeguards for agents working in this repository
+
+1. **Inspect first.** Read the exact scripts and Dockerfiles before proposing changes; do not assume a launcher matches a previous version.
+2. **Never inspect, print, copy, commit, or archive credentials.** This includes Codex/Claude auth files, Docker volume contents, API keys, `.env` files, SSH keys, account tokens, chat history, or private project data.
+3. **Do not weaken isolation without explicit human approval.** Do not add `--privileged`, `--network host`, Docker socket mounts, host home mounts, `sudo` privileges, or unrestricted bind mounts. Existing `claude-ollama` host networking, if present, requires a separate risk review.
+4. **Keep the project boundary.** Resolve the selected host path before mounting it. Only allow a subdirectory of the configured projects root, not the projects root itself. Prefer a single bind mount at `/workspace`; set `--workdir /workspace` to match.
+5. **Preserve rootless Docker checks** on Linux launchers. Never remove or bypass the check just to make Docker Desktop work on Windows; document the difference instead.
+6. **Preserve container limits:** dropped capabilities, `no-new-privileges`, read-only root filesystem, temporary writable directories where needed, and memory/process limits.
+7. **Treat saved authentication as sensitive.** A persistent named volume avoids repeated logins, but reusing one auth volume across projects permits all those containers to read the same credentials. Explain the trade-off; never mount that volume in an unrelated tool container.
+8. **Do not delete images, volumes, login directories, or user files automatically.** In particular, avoid `docker system prune --volumes` and any destructive Docker cleanup without user consent.
+9. **Do not change the user's `.bashrc`, PowerShell profile, Docker contexts, firewall, SSH settings, or OS configuration unless explicitly requested.** Provide reviewed commands first.
+10. **No unsupported security guarantees.** Project-only mounts do not eliminate network exposure, vulnerable build steps, container escapes, or the risks of secrets inside a project.
+
+## Expected installation and authentication behavior
+
+### Debian / Linux Bash
+
+Install executable launchers to `~/.local/bin/`, and add their names to the user's `~/.bashrc` if desired. Example (adapt to installed filenames):
+
+```bash
+# ~/.bashrc — convenience shortcuts, NOT credentials
+export PATH="$HOME/.local/bin:$PATH"
+alias codex-safe="$HOME/.local/bin/chatgpt-safe"
+alias claude-safe="$HOME/.local/bin/claude-safe"
+alias claude-desktop="$HOME/.local/bin/claude-desktop"
+```
+
+After updating `.bashrc`, run `source ~/.bashrc` in the current Bash session, or open a new terminal. Verify with `type -a codex-safe claude-safe`.
+
+**An alias never saves your login.** Persistent authentication requires a correctly configured, writable Docker named volume mounted at a consistent location each time the launcher starts.
+
+### Codex: one login across projects (opt-in)
+
+A shared-volume launcher uses a stable name such as `codex-safe-shared-home`, mounted at `/home/codex` inside the container, with `HOME=/home/codex` and `CODEX_HOME=/home/codex/.codex`. The `.codex` directory must exist and be writable by the container's runtime user. For the existing launcher described in `docs/authentication.md`, `codex-safe login` triggers device-code authentication, `codex-safe status` checks login state, and `codex-safe` starts a session. Do not run sign-in on every normal launch. A token can still expire or be revoked.
+
+**Alternative:** Use separate named volumes per project for stronger separation, accepting a separate sign-in for each volume.
+
+### Claude: persistent login
+
+Use a stable, dedicated Claude home volume mounted at `/home/claude` and set `HOME=/home/claude`, or configure a supported Claude configuration directory on persistent storage. Verify against the actual launcher. Do not share a Codex home volume with Claude, and do not promise that an auth session never expires.
+
+### Windows 11
+
+The documented approach is **WSL2 with a Debian/Ubuntu Linux distribution** and Bash launchers inside that distribution—not native Windows Bash scripts executed directly in PowerShell. Place projects in WSL's Linux filesystem when possible; `~/Desktop/Projects` inside WSL is **not** the Windows Desktop directory. WSL2 + Docker Desktop integration is not automatically Docker Engine rootless mode, so an unchanged launcher that requires `name=rootless` may refuse to run. Preserve that check and configure a supported rootless engine or explicitly design and review a separate Windows launcher with its own threat model.
+
+See `docs/windows.md` for actual steps; do not tell Windows users that Docker Desktop alone satisfies the existing rootless requirements.
+
+## Change and verification workflow
+
+1. Identify which Docker image and launcher are affected; state all files to be changed.
+2. Make the minimum change consistent with the current security boundaries.
+3. Validate Bash scripts with `bash -n launchers/<name>` and review `shellcheck` output where available.
+4. Inspect Dockerfiles for pinned/supported runtimes, build correctness, and accidental credential copying. Build and test only when tooling is actually available.
+5. Validate the intended launcher's *real* working directory, mount set, image selection, and volume name. Never claim successful runtime testing from syntax checks alone.
+6. Update README and operating-system docs when command names, paths, authentication behavior, or image tags change.
+7. Summarize what changed, what was tested, what was not tested, and the remaining security trade-offs.
+
+## Useful checks
+
+```bash
+bash -n launchers/chatgpt-safe
+bash -n launchers/claude-safe
+docker image ls
+docker volume ls
+docker info --format '{{json .SecurityOptions}}'
+```
+
+Use only checks whose target files exist. A healthy rootless Linux setup should report `name=rootless` among Docker's security options.
+
+## Relevant documentation
+
+- Docker rootless mode: https://docs.docker.com/engine/security/rootless/
+- Docker Desktop with WSL2: https://docs.docker.com/desktop/features/wsl/
+- Claude Code settings: https://code.claude.com/docs/en/settings
+- Codex: https://developers.openai.com/codex/
+
+Never embed real usernames, authentication codes, access tokens, machine-specific secrets, or live volume contents in examples or commits.
