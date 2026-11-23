@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Shared launcher. Install a copy under one of the names below (chatgpt-safe,
+# claude-safe, claude-desktop); the name selects the image and home volume.
+set -euo pipefail
+
+# Set PROJECTS_ROOT to an existing directory containing your projects.
+projects_root=${PROJECTS_ROOT:-"$HOME/Desktop/Projects"}
+if ! root=$(realpath -e -- "$projects_root") || ! project=$(realpath -e -- "$PWD"); then
+  echo "Projects root and current directory must exist." >&2; exit 1
+fi
+if [[ "$root" == / || "$project" != "$root/"* || "$project" == "$root" ]]; then
+  echo "Run from a project subdirectory inside $projects_root." >&2; exit 1
+fi
+if ! docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"'; then
+  echo "A rootless Docker engine is required." >&2; exit 1
+fi
+name=$(basename "$0")
+case "$name" in
+  chatgpt-safe) image=codex-safe-dev; home=/home/codex; volume=codex-safe-shared-home ;;
+  claude-safe) image=claude-safe-php:2; home=/home/claude; volume=claude-safe-php-home ;;
+  claude-desktop) image=claude-safe-desktop; home=/home/claude; volume=claude-safe-desktop-home ;;
+  *) echo "Unknown launcher name '$name'; install as chatgpt-safe, claude-safe or claude-desktop." >&2; exit 1 ;;
+esac
+# Codex supports a device-code login; normal sessions do not repeat it.
+if [[ "$name" == chatgpt-safe && "${1:-}" == login ]]; then
+  shift
+  set -- login --device-auth "$@"
+elif [[ "$name" == chatgpt-safe && "${1:-}" == status ]]; then
+  shift
+  set -- login status "$@"
+fi
+# Allocate a terminal only when one is attached, so piped/scripted use works.
+tty_flags=(-i)
+if [[ -t 0 && -t 1 ]]; then tty_flags+=(-t); fi
+# /tmp allows exec: Docker's tmpfs default is noexec, which breaks build tools
+# that unpack and run helpers there. /workspace and $home are executable anyway.
+exec docker run --rm "${tty_flags[@]}" --cap-drop ALL --security-opt no-new-privileges \
+  --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
+  --memory 4g --pids-limit 512 \
+  --mount "type=bind,source=$project,target=/workspace" \
+  --mount "type=volume,source=$volume,target=$home" \
+  --workdir /workspace "$image" "$@"

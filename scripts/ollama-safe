@@ -21,7 +21,7 @@ case "${1:-}" in
     [[ $# == 1 ]] || { usage; exit 2; }
     docker run --detach --rm --name "$container" --cap-drop ALL \
       --security-opt no-new-privileges --read-only \
-      --tmpfs /tmp:rw,nosuid,nodev,size=1g --memory 8g --pids-limit 512 \
+      --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --memory 8g --pids-limit 512 \
       --mount "type=volume,source=$volume,target=/root/.ollama" "$image"
     ;;
   pull|run)
