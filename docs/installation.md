@@ -1,0 +1,58 @@
+# Linux setup: Debian, Ubuntu and Linux Mint
+
+The Bash workflow is similar across these distributions. Install Docker Engine following its instructions for [Debian](https://docs.docker.com/engine/install/debian/) or [Ubuntu](https://docs.docker.com/engine/install/ubuntu/). Mint is Ubuntu-derived: check its Ubuntu base release and Docker support before selecting packages. Follow the [rootless mode guide](https://docs.docker.com/engine/security/rootless/) for your distribution and user.
+
+The repository includes Dockerfiles and launchers. Review them before building or launching, and do not put credentials or private project data in this repository.
+
+## Verify Docker
+
+In a terminal, check that your ordinary user can reach the intended rootless engine:
+
+```bash
+docker version
+docker info --format '{{json .SecurityOptions}}'
+```
+
+Launchers requiring rootless Docker expect `name=rootless` in the security options. If Docker cannot connect, consult Docker's rootless documentation; do not bypass the launcher check.
+
+## Review and build images
+
+Review the Dockerfiles and launchers first, including image tags, allowed project paths, mounts, working directory, authentication volumes, and security limits. From the repository root, build only images whose Dockerfiles exist:
+
+```bash
+docker build -t claude-safe-php:2 docker/claude-php
+docker build -t claude-safe-desktop docker/claude-desktop
+docker build -t codex-safe-dev docker/codex-dev
+docker image ls
+```
+
+These tags are examples; use the exact tag required by each launcher. Review base images and build steps, and keep credentials out of build contexts.
+
+## Install and launch
+
+After reviewing the actual launcher, install it from the repository root. For example:
+
+```bash
+mkdir -p "$HOME/.local/bin"
+install -m 700 launchers/chatgpt-safe "$HOME/.local/bin/chatgpt-safe"
+```
+
+This overwrites an existing launcher with the same name, so preserve it first if needed. If desired, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`, then run `source ~/.bashrc` or open a new terminal. Start the launcher from a project subdirectory permitted by its actual rules. Check its supported login and status commands before using them.
+
+A persistent login needs a writable, consistently mounted named volume; an alias does not save login. A shared authentication volume lets containers for all projects using it read those credentials. Separate volumes offer more separation and require separate sign-ins. Sessions can expire. See [authentication](../authentication.md), [security](security.md), and [troubleshooting](troubleshooting.md).
+
+For Windows, see the [WSL2 guide](../windows.md).
+
+The launchers default to `~/Desktop/Projects`; create a project subdirectory there, or set `PROJECTS_ROOT` to an existing projects directory. For example:
+
+```bash
+mkdir -p "$HOME/Desktop/Projects/example"
+cd "$HOME/Desktop/Projects/example"
+chatgpt-safe login
+chatgpt-safe status
+chatgpt-safe
+```
+
+Install `launchers/claude-safe` and `launchers/claude-desktop` in the same way for the PHP and desktop images. Run those commands from the selected project directory and follow Claude's sign-in prompts. Their separate home volumes are shared across projects using each launcher. The containers run as root within rootless Docker to map workspace access to the launching host user; rootless mode is still required. They have internet access. Images use mutable upstream tags and package versions, so builds are not fully reproducible. Dockerfile builds and launcher runtime behavior must be verified on your system.
+
+After installation, follow the [real-host validation checklist](validation.md) to test images, launchers and sign-in.

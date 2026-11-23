@@ -1,18 +1,41 @@
-# Build and Release Folders
-bin-debug/
-bin-release/
-[Oo]bj/
-[Bb]in/
+# Credentials and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+auth.json
+credentials.json
+secrets.json
 
-# Other files and folders
-.settings/
+# Sensitive CLI runtime data (never copy into this repo)
+.codex/
+.claude/
+*.log
+*.bak
+*.backup
 
-# Executables
-*.swf
-*.air
-*.ipa
-*.apk
+# Build and temporary outputs
+**/node_modules/
+**/vendor/
+**/target/
+**/.dart_tool/
+**/build/
+**/dist/
+*.tmp
+*.swp
+*~
+.DS_Store
 
-# Project files, i.e. `.project`, `.actionScriptProperties` and `.flexProperties`
-# should NOT be excluded as they contain compiler settings and other important
-# information for Eclipse / Flash Builder.
+# Local test data
+*.sqlite
+*.sqlite3
+*.db
+
+# Local AI handoff notes (not shared through Git)
+/CLAUDE.md
+/.ai-handoff.md
