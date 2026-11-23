@@ -18,7 +18,8 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
 
     def run(name, cwd, *args):
         return subprocess.run([str(repo / "launchers" / name), *args], cwd=cwd,
-                              env=env, text=True, capture_output=True, check=False)
+                              env=env, text=True, capture_output=True, check=False,
+                              stdin=subprocess.DEVNULL)
 
     for name, image, volume in (
         ("chatgpt-safe", "codex-safe-dev", "codex-safe-shared-home"),
@@ -29,6 +30,9 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
         assert result.returncode == 0, result.stderr
         for value in (image, volume, "target=/workspace", "--read-only", "--cap-drop", "--pids-limit", "--workdir"):
             assert value in result.stdout, (name, value)
+        lines = result.stdout.splitlines()
+        assert "-i" in lines and "-t" not in lines and "-it" not in lines, (name, "tty without a terminal")
+        assert "/tmp:rw,exec,nosuid,nodev,size=1g" in lines, (name, "tmpfs options")
         assert run(name, root).returncode != 0
         assert run(name, base).returncode != 0
     outside = base / "outside"
@@ -44,6 +48,17 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
     assert result.returncode == 0 and "login\n--device-auth\n" in result.stdout
     result = run("chatgpt-safe", project, "status")
     assert result.returncode == 0 and "login\nstatus\n" in result.stdout
+    assert run("agent-safe", project).returncode != 0, "unnamed launcher must refuse to start"
+    # Installed copies (as made by `install`) must keep working under each name.
+    bindir = base / "bin"
+    bindir.mkdir()
+    for name in ("chatgpt-safe", "claude-safe", "claude-desktop"):
+        copy = bindir / name
+        copy.write_bytes((repo / "launchers" / name).read_bytes())
+        copy.chmod(0o700)
+        result = subprocess.run([str(copy)], cwd=project, env=env, text=True,
+                                capture_output=True, check=False, stdin=subprocess.DEVNULL)
+        assert result.returncode == 0, (name, result.stderr)
     docker.write_text("#!/bin/sh\nprintf '[\"name=seccomp\"]\\n'\n")
     assert run("chatgpt-safe", project).returncode != 0
 print("Launcher checks passed (Docker simulated; no containers started).")
