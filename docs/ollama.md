@@ -1,6 +1,6 @@
 # Ollama image and models
 
-This optional setup runs the official Ollama image as a separate CPU-only server. It does not connect Claude or Codex to Ollama. It requires a working rootless Docker engine; see the [Linux setup](installation.md) or [Windows WSL2 setup](../windows.md). No host ports, project directories, agent authentication volumes, or Docker socket are mounted. The server can download models over the network. GPU access needs a separate configuration and security review.
+This optional setup runs the official Ollama image as a separate CPU-only server. It does not connect Claude or Codex to Ollama. It requires a working rootless Docker engine; see the [Linux setup](installation.md) or [Windows WSL2 setup](windows.md). No host ports, project directories, agent authentication volumes, or Docker socket are mounted. The server can download models over the network. GPU access needs a separate configuration and security review.
 
 From the repository root, build and start the image, then download a model and run it:
 

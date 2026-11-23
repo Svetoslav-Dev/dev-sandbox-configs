@@ -19,8 +19,12 @@ Include practical, copyable examples when they help explain installation, launch
 - `docker/claude-php/Dockerfile`: PHP / Laravel Claude toolchain (locally built as `claude-safe-php:2`).
 - `docker/claude-desktop/Dockerfile`: Rust / Tauri toolchain (locally built as `claude-safe-desktop`).
 - `docker/codex-dev/Dockerfile`: Codex development toolchain (locally built as `codex-safe-dev`).
-- `launchers/`: reviewed launcher scripts, intended for installation in `~/.local/bin/`.
+- `docker/ollama/Dockerfile`: optional CPU-only Ollama server (locally built as `ollama-safe:local`), driven by `scripts/ollama-safe`.
+- `launchers/agent-safe`: the shared launcher script. `chatgpt-safe`, `claude-safe` and `claude-desktop` are symlinks to it; the invoked name selects image, home and volume. Install copies under those names in `~/.local/bin/`.
+- `scripts/test-launchers.py`: launcher checks against a simulated Docker command.
 - `docs/installation.md`: Debian setup, image builds, Bash aliases, and launch instructions.
+- `docs/validation.md`: real-host validation checklist.
+- `docs/ollama.md`: optional Ollama image and model guide.
 - `docs/windows.md`: Windows 11 + WSL2 setup, path considerations, and shell commands.
 - `docs/authentication.md`: persistent sign-in, Docker named volumes, and auth troubleshooting.
 - `docs/security.md`: trust boundaries and hardening rules.
@@ -88,8 +92,8 @@ See `docs/windows.md` for actual steps; do not tell Windows users that Docker De
 ## Useful checks
 
 ```bash
-bash -n launchers/chatgpt-safe
-bash -n launchers/claude-safe
+bash -n launchers/agent-safe
+python3 scripts/test-launchers.py
 docker image ls
 docker volume ls
 docker info --format '{{json .SecurityOptions}}'

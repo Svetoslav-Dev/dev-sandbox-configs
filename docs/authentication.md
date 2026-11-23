@@ -29,7 +29,7 @@ It must also mount only the selected project to `/workspace`. `CODEX_HOME` must 
 With a launcher that supports `login`, `status`, and normal startup:
 
 ```bash
-cd ~/Desktop/Projects/AgentBox
+cd ~/Desktop/Projects/project-a
 chatgpt-safe login      # First sign-in via device authentication
 chatgpt-safe status     # Should report login status
 chatgpt-safe         # Normal start: no login command
@@ -38,7 +38,7 @@ chatgpt-safe         # Normal start: no login command
 Then change projects:
 
 ```bash
-cd ~/Desktop/Projects/Writeups
+cd ~/Desktop/Projects/project-b
 chatgpt-safe         # Reuses the same named-volume login
 ```
 
