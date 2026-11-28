@@ -15,7 +15,7 @@ fi
 case "$(basename "$0")" in
   chatgpt-safe) image=codex-safe-dev; home=/home/codex; volume=codex-safe-shared-home ;;
   claude-safe) image=claude-safe-php:2; home=/home/claude; volume=claude-safe-php-home ;;
-  claude-desktop) image=claude-safe-desktop; home=/home/claude; volume=claude-safe-desktop-home ;;
+  claude-desktop) image=claude-safe-php:2; home=/home/claude; volume=claude-safe-desktop-home ;;
   *) echo "Unknown launcher name." >&2; exit 1 ;;
 esac
 # Codex supports a device-code login; normal sessions do not repeat it.

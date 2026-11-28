@@ -2,9 +2,9 @@
 
 A collection of reproducible **rootless Docker** development environments and launcher scripts for AI coding agents on Debian, Ubuntu, Linux Mint, and Windows through WSL2, including Claude Code and OpenAI Codex.
 
-The repository includes Dockerfiles for Codex, Claude PHP/Laravel, and Claude Rust/Tauri, plus rootless Docker launchers. Review them before use. No credentials or Docker volumes are included.
+The repository includes Docker build targets for Codex and Claude Code, plus rootless Docker launchers. Review them before use. No credentials or Docker volumes are included.
 
-The PHP image includes PHP, Composer, Node.js and common database extensions. The desktop image includes Rust, Node.js and Linux Tauri build dependencies. The Codex image includes Node.js, Git and ripgrep. Package versions and upstream image tags can change on rebuild; review updates before rebuilding.
+Both coding images include PHP 8.3 and Composer for Laravel, Node.js for JavaScript projects, Python 3.12 for FastAPI, and Rust and the Linux build dependencies for Tauri. They also include MariaDB, PostgreSQL, Redis and SQLite command-line clients. Package versions and upstream image tags can change on rebuild; review updates before rebuilding.
 
 The coding launchers use `~/Desktop/Projects` by default. Set `PROJECTS_ROOT` to another existing projects directory if needed. Run them from a subdirectory of that root. The selected folder becomes `/workspace/<project-folder>` inside the container. Each coding launcher uses a persistent home volume shared by projects using that launcher, so those projects' containers can access the same credentials. Network access is enabled. These controls do not eliminate container escape or data exposure risks.
 
@@ -15,9 +15,8 @@ Use a rootless Docker engine for builds and launches. Check that `docker info --
 From the repository root:
 
 ```bash
-docker build -t codex-safe-dev docker/codex-dev
-docker build -t claude-safe-php:2 docker/claude-php
-docker build -t claude-safe-desktop docker/claude-desktop
+docker build --target codex -t codex-safe-dev docker/claude-dev
+docker build --target claude -t claude-safe-php:2 docker/claude-dev
 claude-ollama build docker/ollama
 ```
 
@@ -26,8 +25,9 @@ From a project subdirectory, run the launcher for the tool you want:
 ```bash
 codex-safe
 claude-safe
-claude-desktop
 ```
+
+The [installation guide](docs/installation.md) includes the Node 20 build option for WC3 Matchup Guide and explains how to keep using a previous Claude desktop home volume.
 
 To run a model with the standalone Ollama CLI:
 

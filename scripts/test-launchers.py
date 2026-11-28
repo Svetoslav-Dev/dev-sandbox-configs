@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
     for name, image, volume in (
         ("chatgpt-safe", "codex-safe-dev", "codex-safe-shared-home"),
         ("claude-safe", "claude-safe-php:2", "claude-safe-php-home"),
-        ("claude-desktop", "claude-safe-desktop", "claude-safe-desktop-home"),
+        ("claude-desktop", "claude-safe-php:2", "claude-safe-desktop-home"),
     ):
         result = run(name, project)
         assert result.returncode == 0, result.stderr

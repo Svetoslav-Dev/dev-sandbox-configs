@@ -20,13 +20,12 @@ Launchers requiring rootless Docker expect `name=rootless` in the security optio
 Review the Dockerfiles and launchers first, including image tags, allowed project paths, mounts, working directory, authentication volumes, and security limits. From the repository root, build only images whose Dockerfiles exist:
 
 ```bash
-docker build -t claude-safe-php:2 docker/claude-php
-docker build -t claude-safe-desktop docker/claude-desktop
-docker build -t codex-safe-dev docker/codex-dev
+docker build --target claude -t claude-safe-php:2 docker/claude-dev
+docker build --target codex -t codex-safe-dev docker/claude-dev
 docker image ls
 ```
 
-These tags are examples; use the exact tag required by each launcher. Review base images and build steps, and keep credentials out of build contexts.
+Use the image tags shown above because the launchers select images by tag. For WC3 Matchup Guide, add `--build-arg NODE_VERSION=20` to either coding-image build command to match the project’s declared Node version. Review base images and build steps, and keep credentials out of build contexts.
 
 ## Install and launch
 
@@ -36,7 +35,6 @@ From the repository root, install the launchers you plan to use:
 mkdir -p "$HOME/.local/bin"
 install -m 700 launchers/chatgpt-safe "$HOME/.local/bin/chatgpt-safe"
 install -m 700 launchers/claude-safe "$HOME/.local/bin/claude-safe"
-install -m 700 launchers/claude-desktop "$HOME/.local/bin/claude-desktop"
 install -m 700 scripts/ollama-safe "$HOME/.local/bin/claude-ollama"
 ```
 
@@ -72,9 +70,9 @@ codex-safe status
 codex-safe
 ```
 
-Run `claude-safe` for PHP/Laravel or `claude-desktop` for Rust/Tauri from the selected project directory, and follow Claude's sign-in prompts. The coding launchers mount that directory at `/workspace/<project-folder>` and start there. For example, a launch from `~/Desktop/Projects/example` starts in `/workspace/example`.
+Run `claude-safe` for PHP/Laravel, JavaScript, Python, or Rust/Tauri projects from the selected project directory, and follow Claude's sign-in prompts. The coding launchers mount that directory at `/workspace/<project-folder>` and start there. For example, a launch from `~/Desktop/Projects/example` starts in `/workspace/example`.
 
-Each Claude launcher has its own home volume, shared across projects using that launcher. The coding containers run as root inside the rootless Docker engine, which maps that user to the launching host user for workspace access. Build and run the images using the verified rootless engine. The containers have internet access, and mutable upstream tags and package versions can change on rebuild.
+If you previously used `claude-desktop`, reinstall it with `install -m 700 launchers/claude-desktop "$HOME/.local/bin/claude-desktop"` to use the combined Claude image with your existing desktop home volume. Each Claude launcher shares its home volume across projects using that launcher. The coding containers run as root inside the rootless Docker engine, which maps that user to the launching host user for workspace access. Build and run the images using the verified rootless engine. The containers have internet access, and mutable upstream tags and package versions can change on rebuild.
 
 For the standalone Ollama server, run the following from the repository root after installation. The model is an example.
 
