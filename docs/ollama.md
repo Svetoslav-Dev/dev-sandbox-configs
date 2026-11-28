@@ -12,6 +12,8 @@ scripts/ollama-safe list
 scripts/ollama-safe run llama3.2
 ```
 
+If you installed the script as `claude-ollama` using the [Linux installation guide](installation.md), use `claude-ollama build docker/ollama` from the repository root, then use `claude-ollama` for the remaining commands.
+
 The model name is an example; choose a model that fits your memory and disk space. Model downloads can be large. The container has an 8 GiB memory limit, so larger models may fail. The first pull can take time, and the server may need a moment after `start` before it accepts commands; retry if it is still starting. See the [Ollama model library](https://ollama.com/library) for models and licensing.
 
 To stop the server, run `scripts/ollama-safe stop`. Docker removes the stopped container, but the `ollama-safe-models` named volume persists, including downloaded model data. The volume is shared by every use of this server. Nothing deletes it automatically. The image uses an upstream mutable `latest` tag, so rebuilds can change. This setup has not yet been built or tested against a live Docker engine.

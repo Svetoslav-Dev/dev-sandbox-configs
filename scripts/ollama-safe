@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: ollama-safe build | start | pull MODEL | run MODEL | list | stop" >&2
+  echo "Usage: ${0##*/} build [BUILD_CONTEXT] | start | pull MODEL | run MODEL | list | stop" >&2
 }
 if ! docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"'; then
   echo "A rootless Docker engine is required." >&2
@@ -14,8 +14,13 @@ container=ollama-safe
 volume=ollama-safe-models
 case "${1:-}" in
   build)
-    [[ $# == 1 ]] || { usage; exit 2; }
-    docker build -t "$image" "$script_dir/../docker/ollama"
+    [[ $# -le 2 ]] || { usage; exit 2; }
+    context=${2:-"$script_dir/../docker/ollama"}
+    if [[ ! -f "$context/Dockerfile" ]]; then
+      echo "Supply the path to this repository's docker/ollama directory." >&2
+      exit 2
+    fi
+    docker build -t "$image" -- "$context"
     ;;
   start)
     [[ $# == 1 ]] || { usage; exit 2; }

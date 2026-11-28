@@ -26,9 +26,10 @@ elif [[ "$(basename "$0")" == chatgpt-safe && "${1:-}" == status ]]; then
   shift
   set -- login status "$@"
 fi
+workspace="/workspace/${project##*/}"
 exec docker run --rm -it --cap-drop ALL --security-opt no-new-privileges \
   --read-only --tmpfs /tmp:rw,nosuid,nodev,size=1g \
   --memory 4g --pids-limit 512 \
-  --mount "type=bind,source=$project,target=/workspace" \
+  --mount "type=bind,\"source=${project//\"/\"\"}\",\"target=${workspace//\"/\"\"}\"" \
   --mount "type=volume,source=$volume,target=$home" \
-  --workdir /workspace "$image" "$@"
+  --workdir "$workspace" "$image" "$@"

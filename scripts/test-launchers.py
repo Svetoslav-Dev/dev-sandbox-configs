@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise launcher argument construction without running Docker."""
+import csv
 import os
 from pathlib import Path
 import subprocess
@@ -9,7 +10,7 @@ repo = Path(__file__).resolve().parent.parent
 with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
     base = Path(tmp)
     root = base / "projects"
-    project = root / "example"
+    project = root / 'example, with "quotes"'
     project.mkdir(parents=True)
     docker = base / "docker"
     docker.write_text("#!/bin/sh\nif [ \"$1\" = info ]; then printf '[\"name=rootless\"]\\n'; else printf '%s\\n' \"$@\"; fi\n")
@@ -27,8 +28,13 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
     ):
         result = run(name, project)
         assert result.returncode == 0, result.stderr
-        for value in (image, volume, "target=/workspace", "--read-only", "--cap-drop", "--pids-limit", "--workdir"):
+        for value in (image, volume, "--read-only", "--cap-drop", "--pids-limit"):
             assert value in result.stdout, (name, value)
+        args = result.stdout.splitlines()
+        workspace = f"/workspace/{project.name}"
+        mount = next(csv.reader([args[args.index("--mount") + 1]]))
+        assert mount == ["type=bind", f"source={project}", f"target={workspace}"]
+        assert args[args.index("--workdir") + 1] == workspace
         assert run(name, root).returncode != 0
         assert run(name, base).returncode != 0
     outside = base / "outside"

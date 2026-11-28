@@ -21,10 +21,10 @@ The main Codex `docker run` invocation must consistently include:
 --mount "type=volume,src=$VOLUME,dst=/home/codex" \
 --env HOME=/home/codex \
 --env CODEX_HOME=/home/codex/.codex \
---workdir /workspace \
+--workdir "$workspace" \
 ```
 
-It must also mount only the selected project to `/workspace`. `CODEX_HOME` must exist **and be writable** by the actual container user. The image contains `/home/codex/.codex`; Docker normally copies the image directory into a newly created empty volume on first mount. An existing volume may not contain that directory, so check its configuration and permissions if startup fails. Do not mount your host's `~/.codex` or home directory. This behavior still needs a real Docker runtime test.
+The launcher sets `workspace` to `/workspace/<project-folder>` and mounts the selected project there. `CODEX_HOME` must exist **and be writable** by the actual container user. The image contains `/home/codex/.codex`. Docker normally copies the image directory into a newly created empty volume on first mount. An existing volume may be missing that directory, so check its configuration and permissions if startup fails. Do not mount your host's `~/.codex` or home directory. This behavior still needs a real Docker runtime test.
 
 With a launcher that supports `login`, `status`, and normal startup:
 

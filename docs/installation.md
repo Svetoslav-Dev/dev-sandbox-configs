@@ -30,14 +30,33 @@ These tags are examples; use the exact tag required by each launcher. Review bas
 
 ## Install and launch
 
-After reviewing the actual launcher, install it from the repository root. For example:
+From the repository root, install the launchers you plan to use:
 
 ```bash
 mkdir -p "$HOME/.local/bin"
 install -m 700 launchers/chatgpt-safe "$HOME/.local/bin/chatgpt-safe"
+install -m 700 launchers/claude-safe "$HOME/.local/bin/claude-safe"
+install -m 700 launchers/claude-desktop "$HOME/.local/bin/claude-desktop"
+install -m 700 scripts/ollama-safe "$HOME/.local/bin/claude-ollama"
 ```
 
-This overwrites an existing launcher with the same name, so preserve it first if needed. If desired, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`, then run `source ~/.bashrc` or open a new terminal. Start the launcher from a project subdirectory permitted by its actual rules. Check its supported login and status commands before using them.
+Installing a launcher overwrites any existing file of the same name. Preserve any local customizations first.
+
+Add these lines to `~/.bashrc` for interactive Bash:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+alias claude-safe="$HOME/.local/bin/claude-safe"
+alias claude-ollama="$HOME/.local/bin/claude-ollama"
+alias codex-safe="$HOME/.local/bin/chatgpt-safe"
+```
+
+Reload and verify the aliases:
+
+```bash
+source ~/.bashrc
+type -a claude-safe claude-ollama codex-safe
+```
 
 A persistent login needs a writable, consistently mounted named volume; an alias does not save login. A shared authentication volume lets containers for all projects using it read those credentials. Separate volumes offer more separation and require separate sign-ins. Sessions can expire. See [authentication](../authentication.md), [security](security.md), and [troubleshooting](troubleshooting.md).
 
@@ -48,11 +67,25 @@ The launchers default to `~/Desktop/Projects`; create a project subdirectory the
 ```bash
 mkdir -p "$HOME/Desktop/Projects/example"
 cd "$HOME/Desktop/Projects/example"
-chatgpt-safe login
-chatgpt-safe status
-chatgpt-safe
+codex-safe login
+codex-safe status
+codex-safe
 ```
 
-Install `launchers/claude-safe` and `launchers/claude-desktop` in the same way for the PHP and desktop images. Run those commands from the selected project directory and follow Claude's sign-in prompts. Their separate home volumes are shared across projects using each launcher. The containers run as root within rootless Docker to map workspace access to the launching host user; rootless mode is still required. They have internet access. Images use mutable upstream tags and package versions, so builds are not fully reproducible. Dockerfile builds and launcher runtime behavior must be verified on your system.
+Run `claude-safe` for PHP/Laravel or `claude-desktop` for Rust/Tauri from the selected project directory, and follow Claude's sign-in prompts. The coding launchers mount that directory at `/workspace/<project-folder>` and start there. For example, a launch from `~/Desktop/Projects/example` starts in `/workspace/example`.
+
+Each Claude launcher has its own home volume, shared across projects using that launcher. The coding containers run as root inside the rootless Docker engine, which maps that user to the launching host user for workspace access. Build and run the images using the verified rootless engine. The containers have internet access, and mutable upstream tags and package versions can change on rebuild.
+
+For the standalone Ollama server, run the following from the repository root after installation. The model is an example.
+
+```bash
+claude-ollama build docker/ollama
+claude-ollama start
+claude-ollama pull llama3.2
+claude-ollama run llama3.2
+claude-ollama stop
+```
+
+The `claude-ollama` alias runs Ollama's own model CLI in a separate rootless Docker container. Claude Code keeps its existing sign-in and uses its usual backend. See the [Ollama guide](ollama.md).
 
 After installation, follow the [real-host validation checklist](validation.md) to test images, launchers and sign-in.
