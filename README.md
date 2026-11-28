@@ -15,8 +15,8 @@ Use a rootless Docker engine for builds and launches. Check that `docker info --
 From the repository root:
 
 ```bash
-docker build --target codex -t codex-safe-dev docker/claude-dev
-docker build --target claude -t claude-safe-php:2 docker/claude-dev
+docker build --target codex -t codex-safe-dev docker/dev
+docker build --target claude -t claude-safe-php:2 docker/dev
 claude-ollama build docker/ollama
 ```
 
@@ -27,7 +27,7 @@ codex-safe
 claude-safe
 ```
 
-The [installation guide](docs/installation.md) includes the Node 20 build option for WC3 Matchup Guide and explains how to keep using a previous Claude desktop home volume.
+The [installation guide](docs/installation.md) includes the Node 20 build option for WC3 Matchup Guide.
 
 To run a model with the standalone Ollama CLI:
 
@@ -46,6 +46,6 @@ claude-ollama stop
 4. Keep the GitHub repository private initially, until you've completed a security review.
 5. Don't assume these launchers provide a complete security boundary; assess network access, user namespaces, mounts and writable credential storage as part of your threat model.
 
-See [Linux installation](docs/installation.md), [Windows WSL2 setup](windows.md), [authentication](authentication.md), [security](docs/security.md) and [troubleshooting](docs/troubleshooting.md).
+See [Linux installation](docs/installation.md), [Windows WSL2 setup](windows.md), [authentication](authentication.md), [security](docs/security.md) and [troubleshooting](docs/installation.md#troubleshooting).
 
 For an optional local model server, see the [Ollama image and model guide](docs/ollama.md).

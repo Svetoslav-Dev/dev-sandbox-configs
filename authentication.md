@@ -48,7 +48,7 @@ If it still prompts, check which volume name and `CODEX_HOME` each launch uses. 
 
 ## Claude: persistent settings and sign-in
 
-`claude-safe` uses `claude-safe-php-home`. The compatibility launcher `claude-desktop` uses the same coding image with its existing `claude-safe-desktop-home` volume. Both mount their home volume at `/home/claude`:
+`claude-safe` uses `claude-safe-php-home`. It mounts that volume at `/home/claude`:
 
 ```bash
 --mount "type=volume,src=$VOLUME,dst=/home/claude" \
@@ -57,9 +57,11 @@ If it still prompts, check which volume name and `CODEX_HOME` each launch uses. 
 
 Claude Code typically keeps settings in its home area; its exact configuration path can vary, and `CLAUDE_CONFIG_DIR` can override it. Ensure the actual settings location is within persistent storage, and avoid changing that path between launches. Never mount Codex's login volume into Claude.
 
-If Claude's launchers use different volume names, they will not automatically share authentication. Sharing Claude's home volume across trusted projects gives similar convenience and credential-sharing risks to Codex.
+Sharing Claude's home volume across trusted projects gives similar convenience and credential-sharing risks to Codex.
 
 ## Diagnosing login issues safely
+
+If Codex reports that `CODEX_HOME` points to a missing directory, inspect the container’s `HOME`, `CODEX_HOME`, and named volume mount. The configuration directory must exist and be writable by the container user. Check where credentials are stored before deleting or recreating an authentication volume.
 
 ```bash
 docker volume ls

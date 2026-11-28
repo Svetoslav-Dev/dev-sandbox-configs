@@ -24,7 +24,6 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
     for name, image, volume in (
         ("chatgpt-safe", "codex-safe-dev", "codex-safe-shared-home"),
         ("claude-safe", "claude-safe-php:2", "claude-safe-php-home"),
-        ("claude-desktop", "claude-safe-php:2", "claude-safe-desktop-home"),
     ):
         result = run(name, project)
         assert result.returncode == 0, result.stderr
@@ -42,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
     escape = root / "escape"
     escape.symlink_to(outside, target_is_directory=True)
     escaped_env = dict(env, PWD=str(escape))
-    for name in ("chatgpt-safe", "claude-safe", "claude-desktop"):
+    for name in ("chatgpt-safe", "claude-safe"):
         result = subprocess.run([str(repo / "launchers" / name)], cwd=outside,
                                 env=escaped_env, text=True, capture_output=True, check=False)
         assert result.returncode != 0, f"{name} accepted a symlink outside the root"
