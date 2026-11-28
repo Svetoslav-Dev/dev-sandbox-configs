@@ -1,0 +1,48 @@
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Check whitespace in tracked files
+        run: git diff --check "$(git hash-object -t tree /dev/null)" HEAD
+
+      - name: Lint shell scripts
+        run: |
+          git ls-files -z -- '*.sh' launchers/chatgpt-safe launchers/claude-safe scripts/ollama-safe |
+            xargs -0 shellcheck --
+
+      - name: Lint Python
+        run: pipx run --spec ruff==0.11.13 ruff check .
+
+      - name: Lint Markdown
+        run: npm exec --yes --package=markdownlint-cli2@0.18.1 -- markdownlint-cli2 '**/*.md'
+
+      - name: Lint Dockerfiles
+        run: |
+          # The images intentionally use upstream package versions.
+          # The PHP module check only needs the status from grep.
+          shopt -s globstar nullglob
+          for dockerfile in **/Dockerfile **/Dockerfile.*; do
+            printf 'Checking %s\n' "$dockerfile"
+            docker run --rm -i hadolint/hadolint:v2.12.0 \
+              --ignore DL3007 --ignore DL3008 --ignore DL3016 --ignore DL4006 < "$dockerfile"
+          done
+
+      - name: Lint GitHub Actions workflows
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -color
