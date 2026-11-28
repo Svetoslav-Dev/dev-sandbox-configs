@@ -40,8 +40,8 @@ jobs:
           shopt -s globstar nullglob
           for dockerfile in **/Dockerfile **/Dockerfile.*; do
             printf 'Checking %s\n' "$dockerfile"
-            docker run --rm -i hadolint/hadolint:v2.12.0 \
-              --ignore DL3007 --ignore DL3008 --ignore DL3016 --ignore DL4006 < "$dockerfile"
+            docker run --rm -i --entrypoint /bin/hadolint hadolint/hadolint:v2.12.0 \
+              --ignore DL3007 --ignore DL3008 --ignore DL3016 --ignore DL4006 - < "$dockerfile"
           done
 
       - name: Lint GitHub Actions workflows
