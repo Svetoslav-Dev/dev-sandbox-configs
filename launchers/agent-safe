@@ -193,7 +193,7 @@ case "$name" in
   chatgpt-safe) image=chatgpt-safe-dev; vm_image=chatgpt-safe-dev-vm; home=/home/codex; volume=chatgpt-safe-shared-home ;;
   claude-safe) image=claude-safe-php:2; vm_image=claude-safe-php-vm:2; home=/home/claude; volume=claude-safe-php-home ;;
   claude-desktop) image=claude-safe-desktop; vm_image=claude-safe-desktop-vm; home=/home/claude; volume=claude-safe-desktop-home ;;
-  ollama-safe) image=ollama-safe-agent; vm_image=ollama-safe-agent-vm; home=/home/codex; volume=ollama-safe-agent-home ;;
+  ollama-safe) image=ollama-safe-agent; vm_image=ollama-safe-agent-vm; home=/home/aider; volume=ollama-safe-home ;;
   *) echo "Unknown launcher name '$name'; install as chatgpt-safe, claude-safe, claude-desktop or ollama-safe." >&2; exit 1 ;;
 esac
 memory=4g
@@ -234,14 +234,11 @@ if [[ "$name" == ollama-safe ]]; then
   if [[ ! "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]; then
     echo "OLLAMA_SAFE_MODEL must be an Ollama model name such as gpt-oss:20b." >&2; exit 1
   fi
-  # Offline: the agent joins only the internal model network, so Codex and
-  # anything it runs cannot reach OpenAI, the internet or the LAN.
+  # Aider talks only to the local model server (internal network); internet is
+  # LAN-filtered like the other agents, for packages and Git.
   require_docker_26
-  if [[ -n "${AGENT_SAFE_PORTS:-}" ]]; then
-    echo "AGENT_SAFE_PORTS is not available for ollama-safe: it has no network outside the model server." >&2; exit 1
-  fi
-  net_flags=(--network agent-ollama)
-  agent_env=(--env "CODEX_OSS_BASE_URL=http://$ollama_container:11434/v1" --env "OLLAMA_SAFE_MODEL=$model")
+  net_flags+=(--network agent-ollama)
+  agent_env=(--env "OLLAMA_API_BASE=http://$ollama_container:11434" --env "OLLAMA_SAFE_MODEL=$model")
 fi
 # Optional: let your browser reach dev servers the agent runs, on 127.0.0.1 only.
 if [[ -n "${AGENT_SAFE_PORTS:-}" ]]; then

@@ -167,25 +167,25 @@ esac
         result = subprocess.run([str(copy)], cwd=project, env=env, text=True,
                                 capture_output=True, check=False, stdin=subprocess.DEVNULL)
         assert result.returncode == 0, (name, result.stderr)
-    # ollama-safe agent: offline (internal model network only), server URL, own home, no GPU.
+    # ollama-safe agent: internet (LAN-filtered) + internal model network, server URL, own home, no GPU.
     result = launch(project, name="ollama-safe")
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     nets = [lines[i + 1] for i, l in enumerate(lines) if l == "--network"]
-    assert nets == ["agent-ollama"], nets
-    assert "--publish" not in lines
-    for value in ("ollama-safe-agent", "type=volume,source=ollama-safe-agent-home,target=/home/codex",
-                  "CODEX_OSS_BASE_URL=http://ollama-server:11434/v1", "OLLAMA_SAFE_MODEL=gpt-oss:20b"):
+    assert nets == ["agent-safe", "agent-ollama"], nets
+    for value in ("ollama-safe-agent", "type=volume,source=ollama-safe-home,target=/home/aider",
+                  "OLLAMA_API_BASE=http://ollama-server:11434", "OLLAMA_SAFE_MODEL=gpt-oss:20b"):
         assert value in lines, ("ollama-safe", value)
     assert not any("/dev/kfd" in l or "/dev/dri" in l for l in lines)
+    assert not any("CODEX" in l or "codex" in l for l in lines), "no Codex in ollama-safe"
     fw = Path(str(log) + ".ns").read_text()
     assert "172.31.0.0/16" in fw and "AGENT-SAFE-LOCAL" in fw
     assert "OLLAMA_SAFE_MODEL=qwen3-coder:30b" in launch(project, {"OLLAMA_SAFE_MODEL": "qwen3-coder:30b"}, "ollama-safe").stdout
     for extra in ({"OLLAMA_SAFE_MODEL": "x; rm -rf /"}, {"MOCK_OLLAMA_RUNNING": "false"},
-                  {"MOCK_DOCKER_VERSION": "25.0.5"}, {"MOCK_DOCKER_VERSION": ""}, {"AGENT_SAFE_PORTS": "8000"},
-                  {"OLLAMA_SAFE_INTERNET": "1", "AGENT_SAFE_PORTS": "80"},
+                  {"MOCK_DOCKER_VERSION": "25.0.5"}, {"MOCK_DOCKER_VERSION": ""},
                   {"MOCK_OLLAMA_NET": "true 172.31.0.0/16 fd01::/64 "}):
         assert launch(project, extra, "ollama-safe").returncode != 0, extra
+    assert "127.0.0.1:8000:8000" in launch(project, {"AGENT_SAFE_PORTS": "8000"}, "ollama-safe").stdout
     # Other agents never join the model network.
     assert "agent-ollama" not in launch(project).stdout
     result = launch(project, {"AGENT_SAFE_VM": "1"}, "ollama-safe")

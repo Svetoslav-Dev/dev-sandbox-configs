@@ -9,7 +9,7 @@ The repository includes Dockerfiles for ChatGPT/Codex, Claude PHP/Laravel, Claud
 | `chatgpt-safe` | `chatgpt-safe-dev` | OpenAI Codex CLI (ChatGPT sign-in) | `chatgpt-safe-shared-home` |
 | `claude-safe` | `claude-safe-php:2` | Claude Code + PHP/Laravel | `claude-safe-php-home` |
 | `claude-desktop` | `claude-safe-desktop` | Claude Code + Rust/Tauri | `claude-safe-desktop-home` |
-| `ollama-safe` | `ollama-safe-agent` | Codex CLI on local models via `ollama-safe server` (GPU) | `ollama-safe-agent-home` (no login) |
+| `ollama-safe` | `ollama-safe-agent` | Aider (open source) on local Ollama models, GPU via `ollama-safe server` | `ollama-safe-home` (no login) |
 
 The PHP image includes PHP, Composer, Node.js 22 and common database extensions. The desktop image includes Rust, Node.js 22 and Linux Tauri build dependencies. The ChatGPT image includes Node.js, Git and ripgrep. The launchers share one script (`launchers/agent-safe`); the name it is installed under selects the image. Package versions and upstream image tags can change on rebuild; review updates before rebuilding.
 
@@ -142,21 +142,20 @@ See the [VM mode guide](docs/vm.md) for building the VM images, disk space, KVM 
 
 ## ollama-safe: local fallback agent on your GPU
 
-When Anthropic or OpenAI is unavailable, `ollama-safe` gives you a coding agent backed by models running on your own GPU (for example a 16 GB AMD card through ROCm). It needs no account. **It is fully offline:** the agent's only network is an internal one shared with the model server, so neither the Codex CLI it uses nor anything else in the container can reach OpenAI, the internet or your LAN. The model server is the only container with the GPU. It goes online only while you run `ollama-safe server pull`.
+When Anthropic or OpenAI is unavailable, `ollama-safe` gives you a coding agent backed by models running on your own GPU (for example a 16 GB AMD card through ROCm). It needs no account. Like the other agents it has internet access but no LAN access. It reaches the model server over an internal network that only the two share. The model server is the only container with the GPU, and it goes online only while you run `ollama-safe server pull`. The agent is [Aider](https://aider.chat), an open-source coding assistant with no ties to an AI vendor. It talks only to your local Ollama, with analytics and update checks switched off.
 
 ```
  ollama-safe server start                      cd ~/Desktop/Projects/myapp && ollama-safe
           │                                                    │
           ▼                                                    ▼
  ┌ ollama-server ─────────────┐  agent-ollama (internal) ┌ ollama-safe agent ───────────┐
- │ Ollama + ROCm, GPU devices │◄─────────────────────────│ Codex CLI, /workspace only   │
+ │ Ollama + ROCm, GPU devices │◄─────────────────────────│ Aider, /workspace only       │
  │ models volume              │  no internet, no LAN     │ no GPU, no login             │
- └────────────┬───────────────┘                          └──────────────────────────────┘
-              ▼ only during `ollama-safe server pull`        ✗ OpenAI  ✗ internet  ✗ LAN
-        registry ✓  LAN ✗
+ └────────────┬───────────────┘                          └──────────────┬───────────────┘
+              ▼ only during `ollama-safe server pull`                   ▼ packages, git
+        registry ✓  LAN ✗                                         internet ✓  LAN ✗
 ```
 
-Because it is offline, install a project's dependencies before an `ollama-safe` session.
 See the [ollama-safe guide](docs/ollama.md) for GPU setup, model choice and settings.
 
 ## Using the agents from another PC over SSH
