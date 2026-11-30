@@ -32,7 +32,7 @@ jobs:
         run: pipx run --spec ruff==0.11.13 ruff check .
 
       - name: Lint Markdown
-        run: npm exec --yes --package=markdownlint-cli2@0.18.1 -- markdownlint-cli2 '**/*.md'
+        run: npm exec --yes --package=markdownlint-cli2@0.18.1 -- markdownlint-cli2 --config .github/.markdownlint-cli2.yaml '**/*.md'
 
       - name: Lint Dockerfiles
         run: |
