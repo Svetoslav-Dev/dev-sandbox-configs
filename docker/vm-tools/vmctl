@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# vmctl: a small QEMU manager for agent-safe VM mode.
+# Disks are qcow2 files in $VM_DIR (a persistent per-project volume). Guests run
+# headless with their serial console on this terminal; exit QEMU with Ctrl-a x.
+set -euo pipefail
+
+vm_dir=${VM_DIR:-/vm}
+
+usage() {
+  cat >&2 <<'EOF'
+Usage:
+  vmctl create NAME SIZE         Create a sparse qcow2 disk, e.g. vmctl create myos 64G
+  vmctl list                     List disks and free space in $VM_DIR
+  vmctl boot NAME|FILE [options] Boot a disk from $VM_DIR, or an image/ISO file
+  vmctl resize NAME SIZE         Grow a disk, e.g. vmctl resize myos +32G
+  vmctl rm NAME                  Delete a disk from $VM_DIR
+
+Boot options:
+  --iso FILE        Attach an ISO as a CD-ROM (and boot from it first)
+  --kernel FILE     Boot a kernel directly (with --initrd FILE, --append "ARGS")
+  --uefi            Use UEFI firmware instead of BIOS (x86_64; aarch64 always uses UEFI)
+  --arch ARCH       x86_64 (default) or aarch64
+  --mem SIZE        Guest memory, default 2G (must fit inside the container limit)
+  --cpus N          Virtual CPUs, default 2
+  --snapshot        Discard all disk writes when the guest exits
+  --timeout SECS    Stop the guest after SECS seconds (useful for automated tests)
+  -- ARGS...        Pass remaining arguments to QEMU unchanged
+EOF
+}
+
+die() { echo "vmctl: $*" >&2; exit 1; }
+
+valid_name() {
+  [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "invalid disk name '$1' (letters, digits, . _ - only)"
+}
+
+disk_path() { valid_name "$1"; printf '%s/%s.qcow2' "$vm_dir" "$1"; }
+
+need_vm_dir() {
+  [[ -d "$vm_dir" && -w "$vm_dir" ]] || die "$vm_dir is not a writable directory; start the launcher with AGENT_SAFE_VM=1"
+}
+
+cmd_create() {
+  [[ $# == 2 ]] || { usage; exit 2; }
+  need_vm_dir
+  local disk; disk=$(disk_path "$1")
+  [[ ! -e "$disk" ]] || die "$disk already exists"
+  qemu-img create -f qcow2 "$disk" "$2"
+}
+
+cmd_list() {
+  [[ $# == 0 ]] || { usage; exit 2; }
+  need_vm_dir
+  local disk found=0
+  for disk in "$vm_dir"/*.qcow2; do
+    [[ -e "$disk" ]] || continue
+    found=1
+    qemu-img info --output=human "$disk" | grep -E '^(image|virtual size|disk size):'
+    echo
+  done
+  [[ $found == 1 ]] || echo "No disks in $vm_dir."
+  df -h "$vm_dir"
+}
+
+cmd_resize() {
+  [[ $# == 2 ]] || { usage; exit 2; }
+  local disk; disk=$(disk_path "$1")
+  [[ -f "$disk" ]] || die "no disk named '$1'"
+  qemu-img resize "$disk" "$2"
+}
+
+cmd_rm() {
+  [[ $# == 1 ]] || { usage; exit 2; }
+  local disk; disk=$(disk_path "$1")
+  [[ -f "$disk" ]] || die "no disk named '$1'"
+  rm -- "$disk"
+  echo "Removed $disk"
+}
+
+cmd_boot() {
+  [[ $# -ge 1 ]] || { usage; exit 2; }
+  local target=$1; shift
+  local arch=x86_64 mem=2G cpus=2 uefi=0 snapshot=0 timeout_secs=""
+  local iso="" kernel="" initrd="" append=""
+  local extra=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --iso) iso=${2:?--iso needs a file}; shift 2 ;;
+      --kernel) kernel=${2:?--kernel needs a file}; shift 2 ;;
+      --initrd) initrd=${2:?--initrd needs a file}; shift 2 ;;
+      --append) append=${2:?--append needs arguments}; shift 2 ;;
+      --uefi) uefi=1; shift ;;
+      --arch) arch=${2:?--arch needs a value}; shift 2 ;;
+      --mem) mem=${2:?--mem needs a size}; shift 2 ;;
+      --cpus) cpus=${2:?--cpus needs a number}; shift 2 ;;
+      --snapshot) snapshot=1; shift ;;
+      --timeout) timeout_secs=${2:?--timeout needs seconds}; shift 2 ;;
+      --) shift; extra=("$@"); break ;;
+      *) die "unknown boot option '$1'" ;;
+    esac
+  done
+  [[ "$cpus" =~ ^[1-9][0-9]*$ ]] || die "--cpus must be a positive number"
+  [[ -z "$timeout_secs" || "$timeout_secs" =~ ^[1-9][0-9]*$ ]] || die "--timeout must be a positive number of seconds"
+
+  # Resolve the boot target: a named disk in $VM_DIR, or an image/ISO file path.
+  local disk format media=disk
+  if [[ -f "$vm_dir/$target.qcow2" ]]; then
+    disk="$vm_dir/$target.qcow2"; format=qcow2
+  elif [[ -f "$target" ]]; then
+    disk=$target
+    case "$disk" in
+      *.qcow2) format=qcow2 ;;
+      *.iso) format=raw; media=cdrom ;;
+      *) format=raw ;;
+    esac
+  else
+    die "no disk named '$target' in $vm_dir and no file '$target'"
+  fi
+
+  local qemu args=()
+  case "$arch" in
+    x86_64)
+      qemu=qemu-system-x86_64
+      args+=(-machine q35)
+      [[ $uefi == 1 ]] && args+=(-bios /usr/share/ovmf/OVMF.fd)
+      ;;
+    aarch64)
+      qemu=qemu-system-aarch64
+      args+=(-machine virt)
+      [[ -n "$kernel" ]] || args+=(-bios /usr/share/qemu-efi-aarch64/QEMU_EFI.fd)
+      ;;
+    *) die "unsupported --arch '$arch' (x86_64 or aarch64)" ;;
+  esac
+
+  # Hardware acceleration only when /dev/kvm was passed in and the guest matches the host.
+  if [[ -r /dev/kvm && -w /dev/kvm && "$arch" == "$(uname -m)" ]]; then
+    args+=(-accel kvm -cpu host)
+  else
+    echo "vmctl: KVM unavailable for this guest; using software emulation (slower)." >&2
+    args+=(-accel tcg)
+    [[ "$arch" == aarch64 ]] && args+=(-cpu cortex-a72)
+  fi
+
+  args+=(-m "$mem" -smp "$cpus" -nographic -nic user,model=virtio-net-pci)
+  args+=(-drive "file=$disk,format=$format,media=$media,if=$([[ $media == cdrom ]] && echo ide || echo virtio)")
+  [[ -n "$iso" ]] && args+=(-drive "file=$iso,format=raw,media=cdrom,if=ide" -boot order=dc)
+  [[ -n "$kernel" ]] && args+=(-kernel "$kernel")
+  [[ -n "$initrd" ]] && args+=(-initrd "$initrd")
+  [[ -n "$append" ]] && args+=(-append "$append")
+  [[ $snapshot == 1 ]] && args+=(-snapshot)
+  args+=("${extra[@]}")
+
+  echo "vmctl: $qemu ${args[*]}" >&2
+  if [[ -n "$timeout_secs" ]]; then
+    exec timeout --foreground "$timeout_secs" "$qemu" "${args[@]}"
+  fi
+  exec "$qemu" "${args[@]}"
+}
+
+case "${1:-}" in
+  create) shift; cmd_create "$@" ;;
+  list) shift; cmd_list "$@" ;;
+  boot) shift; cmd_boot "$@" ;;
+  resize) shift; cmd_resize "$@" ;;
+  rm) shift; cmd_rm "$@" ;;
+  -h|--help|help) usage ;;
+  *) usage; exit 2 ;;
+esac
