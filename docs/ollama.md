@@ -21,10 +21,10 @@
 - **The server opens no ports on your machine.** Only `ollama-safe` agents join its network; `claude-safe` and `chatgpt-safe` cannot reach it.
 - **The agent stores no credentials.** Its home volume, `ollama-safe-home`, holds Aider settings and caches only. Aider also keeps its chat history in `.aider*` files in the project; it offers to add them to `.gitignore`.
 
-## Requirements: AMD Radeon RX 9060 XT (16 GB)
+## Requirements
 
-- **Host kernel:** the in-kernel `amdgpu` driver with RDNA 4 support. `/dev/kfd` and `/dev/dri/renderD*` must exist. You do **not** need to install ROCm on the host; it comes in the container image.
-- **Ollama image:** a release whose ROCm build supports `gfx1200` (RDNA 4). Check the Ollama release notes and pin that version when building. If ROCm does not detect the card, try the Vulkan backend (`OLLAMA_SAFE_GPU=vulkan`, see below).
+- **GPU:** the server uses an AMD GPU automatically when `/dev/kfd` and `/dev/dri` exist (in-kernel `amdgpu` driver), and falls back to the CPU otherwise; there is nothing to configure. You do **not** need to install ROCm on the host; it comes in the container image.
+- **Ollama image:** a release whose ROCm build supports your card. Check the Ollama release notes and pin that version when building.
 - **GPU permissions under rootless Docker:** the container runs with your user's host permissions, but supplementary groups such as `render` and `video` are usually **not** carried into a rootless container. The GPU device nodes must therefore be accessible to your user directly. Check:
 
   ```bash
@@ -54,14 +54,14 @@ docker build --build-arg BASE=ollama-safe-agent -t ollama-safe-agent-vm docker/v
 install -m 700 launchers/ollama-safe "$HOME/.local/bin/ollama-safe"
 ```
 
-For a CPU-only or Vulkan server, build with `--build-arg OLLAMA_TAG=latest`. Pin a specific version tag once you have found one that works with your card.
+For a machine without an AMD GPU, build with `--build-arg OLLAMA_TAG=latest`. Pin a specific version tag once you have found one that works with your card.
 
 ## Run
 
 ```bash
 ollama-safe server start          # GPU server in the background
-ollama-safe server status         # shows whether Ollama found the GPU (look for "rocm" / "gfx1200")
-ollama-safe server pull gpt-oss:20b   # the only time the server goes online
+ollama-safe server status         # shows whether Ollama found the GPU (look for "rocm")
+ollama-safe server pull qwen2.5-coder:14b   # the default model; the only time the server goes online
 
 cd ~/Desktop/Projects/myapp
 ollama-safe                                   # interactive coding session
@@ -74,8 +74,7 @@ ollama-safe server list | ps | run MODEL | stop
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `OLLAMA_SAFE_MODEL` | `gpt-oss:20b` | Model the agent uses |
-| `OLLAMA_SAFE_GPU` | `amd` | `amd` (ROCm: `/dev/kfd` + `/dev/dri`), `vulkan` (`/dev/dri` only), `none` (CPU) |
+| `OLLAMA_SAFE_MODEL` | `qwen2.5-coder:14b` | Model the agent uses |
 | `OLLAMA_SAFE_CONTEXT` | `32768` | Context window. Agents need a large one; lower it if the model no longer fits in VRAM |
 | `OLLAMA_SAFE_SERVER_MEMORY` | `16g` | RAM limit for the server container (used for partial CPU offload) |
 | `OLLAMA_SAFE_GIT_NAME` / `OLLAMA_SAFE_GIT_EMAIL` | your host Git identity | Author of Aider's commits (shown with "(aider)") |
@@ -86,19 +85,25 @@ ollama-safe server list | ps | run MODEL | stop
 
 Aider edits the files you add to the chat (`/add path`, or list them on the command line) and proposes shell commands, which it runs after you confirm. It runs your tests with `/test` and your linter with `/lint`. It explores the repository less on its own than Claude Code does, so point it at the relevant files. **Aider commits its own edits** to the project's Git repository, one commit per change, with "(aider)" added to the author name. Undo the last one with `/undo` in the session, or with `git revert`/`git reset` afterwards. The commit identity is your host's `git config --global user.name`/`user.email`; set `OLLAMA_SAFE_GIT_NAME` and `OLLAMA_SAFE_GIT_EMAIL` to use another, or it falls back to `ollama-safe <ollama-safe@localhost>`. Aider does **not** commit files that were already modified before it started editing (`--no-dirty-commits`), so a tracked secret file that the launcher hides (shown as empty) is never committed. The container has no Git credentials, so it cannot push; push yourself after reviewing. In `exec` mode it answers every question with yes (`--yes-always`), so run one-shot tasks only in projects where that is acceptable. Type `/help` in a session for the full command list.
 
-## Choosing a model for 16 GB VRAM
+## Default model: `qwen2.5-coder:14b`
 
-Aider needs a model that follows its edit format reliably and has a **long context**. Small chat models often fail at this even if they write decent code. Starting points (check current names on ollama.com):
+The default is chosen to run **entirely on a 16 GB GPU**:
 
-- **`gpt-oss:20b`:** the default. Fits in 16 GB with a 32k context.
-- **Mixture-of-experts coding models around 30B, such as `qwen3-coder:30b`:** slightly larger than 16 GB at 4-bit, so some layers run on the CPU. That is still usable because only a few billion parameters are active per token.
-- **Dense coding models of about 14B to 24B:** these fit fully on the GPU at 4-bit.
+- **Size:** about 9 GB at 4-bit, leaving room for a 32k-token context. The server stores that context in an 8-bit cache with flash attention (`OLLAMA_KV_CACHE_TYPE=q8_0`, `OLLAMA_FLASH_ATTENTION=1`), which roughly halves its memory use.
+- **Fit with Aider:** a coding model that follows Aider's edit format reliably.
+- **Speed:** nothing spills over to the CPU, so responses stay fast.
 
-Expect local models to be noticeably weaker than the cloud models on large refactors. They suit fallback work, routine changes and offline use.
+Other models you can try with `OLLAMA_SAFE_MODEL` (pull them first; check ollama.com for newer versions):
+
+- **`gpt-oss:20b`:** about 13 GB. It fits, but leaves little room, so lower `OLLAMA_SAFE_CONTEXT` to `16384` if it no longer fits.
+- **`qwen3-coder:30b`:** stronger, but larger than 16 GB, so part of it runs on the CPU and it is slower.
+- **`qwen2.5-coder:7b`:** smaller and faster, but weaker on multi-file changes.
+
+Local models are noticeably weaker than the cloud models on large refactors. They suit fallback work, routine changes and offline use.
 
 ## Not tested yet
 
-The images, ROCm detection of the RX 9060 XT, GPU access under rootless Docker, Aider's Ollama wiring (`OLLAMA_API_BASE`, `ollama_chat/` models), and the internal-network and pull-time connect/disconnect setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
+The images, ROCm detection of the GPU, GPU access under rootless Docker, Aider's Ollama wiring (`OLLAMA_API_BASE`, `ollama_chat/` models), and the internal-network and pull-time connect/disconnect setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
 
 ## Upgrading from the old `scripts/ollama-safe`
 
