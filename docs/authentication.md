@@ -42,7 +42,7 @@ cd ~/Desktop/Projects/project-b
 chatgpt-safe         # Reuses the same named-volume login
 ```
 
-**Upgrading from the older `codex-safe-*` names:** the image is now `chatgpt-safe-dev` and the home volume `chatgpt-safe-shared-home`. Docker cannot rename volumes, so the first launch creates an empty volume and you sign in once with `chatgpt-safe login`. The old `codex-safe-shared-home` volume is left untouched; remove it yourself with `docker volume rm codex-safe-shared-home` only once the new login works and you no longer need it.
+**Upgrading from the older `codex-safe-shared-home` volume:** the home volume is now `chatgpt-safe-shared-home`. Docker cannot rename volumes, so the first launch creates an empty volume and you sign in once with `chatgpt-safe login`. The old `codex-safe-shared-home` volume is left untouched; remove it yourself with `docker volume rm codex-safe-shared-home` only once the new login works and you no longer need it.
 
 If it still prompts, check which volume name and `CODEX_HOME` each launch uses. If sign-in expires, the user logs out, or the server revokes credentials, a new login may legitimately be required.
 

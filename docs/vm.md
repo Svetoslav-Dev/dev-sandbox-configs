@@ -4,7 +4,7 @@ VM mode lets an agent boot and test operating systems with QEMU **inside its own
 
 | Normal launch | With `AGENT_SAFE_VM=1` |
 | --- | --- |
-| Agent image (e.g. `claude-safe-php:2`) | VM image built on top of it (e.g. `claude-safe-php-vm:2`) with QEMU, UEFI firmware and OS-build tools |
+| Agent image (e.g. `claude-safe`) | VM image built on top of it (e.g. `claude-safe-vm`) with QEMU, UEFI firmware and OS-build tools |
 | `--memory 4g`, `--pids-limit 512` | `--memory 12g` (set with `AGENT_SAFE_VM_MEMORY`), `--pids-limit 2048` |
 | No VM storage | A persistent named volume for this project mounted at `/vm` for disk images |
 | No devices | Still no devices; `/dev/kvm` only with `AGENT_SAFE_KVM=1` as well |
@@ -34,9 +34,9 @@ volume <launcher>-vm-myos-<hash> ───> /vm          qcow2 disks (sparse, la
 Build the normal agent image first, then layer the VM tools on top. The tags must match what the launcher expects:
 
 ```bash
-docker build --build-arg BASE=claude-safe-php:2   -t claude-safe-php-vm:2   docker/vm-tools
-docker build --build-arg BASE=chatgpt-safe-dev    -t chatgpt-safe-dev-vm    docker/vm-tools
-docker build --build-arg BASE=ollama-safe-agent   -t ollama-safe-agent-vm   docker/vm-tools
+docker build --build-arg BASE=claude-safe   -t claude-safe-vm   docker/vm-tools
+docker build --build-arg BASE=codex-safe    -t codex-safe-vm    docker/vm-tools
+docker build --build-arg BASE=ollama-safe   -t ollama-safe-vm   docker/vm-tools
 ```
 
 Rebuild the VM image after rebuilding its base image, or it keeps the old agent version.

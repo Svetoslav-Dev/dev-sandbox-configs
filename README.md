@@ -21,8 +21,8 @@ All three commands are the same script (`launchers/agent-safe`); the name it is 
 Requires rootless Docker; see the [Linux installation guide](docs/installation.md) or the [Windows WSL2 guide](docs/windows.md).
 
 ```bash
-docker build -t claude-safe-php:2 docker/claude-safe-agent    # build the images you need
-docker build -t chatgpt-safe-dev  docker/chatgpt-safe-agent
+docker build -t claude-safe docker/claude-safe-agent    # build the images you need
+docker build -t codex-safe  docker/chatgpt-safe-agent
 mkdir -p ~/.local/bin
 install -m 700 launchers/agent-safe ~/.local/bin/claude-safe    # one script, installed
 install -m 700 launchers/agent-safe ~/.local/bin/chatgpt-safe   # under each name
@@ -97,9 +97,9 @@ Every launch puts four layers between the agent and your machine:
                      │ yes
                      v
    installed name selects the image and home volume ── unknown name ───> refuse
-     claude-safe    -> claude-safe-php:2   + claude-safe-php-home
-     chatgpt-safe   -> chatgpt-safe-dev    + chatgpt-safe-shared-home
-     ollama-safe    -> ollama-safe-agent   + ollama-safe-home   (needs `ollama-safe server start`)
+     claude-safe    -> claude-safe   + claude-safe-php-home
+     chatgpt-safe   -> codex-safe    + chatgpt-safe-shared-home
+     ollama-safe    -> ollama-safe   + ollama-safe-home   (needs `ollama-safe server start`)
                      │
                      v
    apply LAN filter in rootless Docker's namespace ── fails or IPv6 on ─> refuse

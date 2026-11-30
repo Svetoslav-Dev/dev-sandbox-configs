@@ -132,12 +132,12 @@ Run these from the repository root as your normal user. The images and the defau
 
 ```bash
 docker build -t ollama-safe-server -f docker/ollama-safe-agent/Dockerfile.server docker/ollama-safe-agent  # Ollama with ROCm (AMD GPU)
-docker build -t ollama-safe-agent  docker/ollama-safe-agent   # OpenCode with its locked config
+docker build -t ollama-safe  docker/ollama-safe-agent   # OpenCode with its locked config
 ```
 
 - **Repeatable builds:** pin the versions once a combination works, for example `--build-arg OLLAMA_TAG=<version>-rocm` and `--build-arg OPENCODE_VERSION=<version>`.
 - **No AMD GPU:** build the server with `--build-arg OLLAMA_TAG=latest`.
-- **VM mode (optional):** `docker build --build-arg BASE=ollama-safe-agent -t ollama-safe-agent-vm docker/vm-tools`.
+- **VM mode (optional):** `docker build --build-arg BASE=ollama-safe -t ollama-safe-vm docker/vm-tools`.
 
 ### 6. Install the launcher
 

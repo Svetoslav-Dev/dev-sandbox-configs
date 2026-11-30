@@ -1,7 +1,22 @@
 #!/usr/bin/env bash
-# Shared launcher. Install a copy under one of the names chatgpt-safe,
-# claude-safe or ollama-safe; the name selects the image and home volume.
-# `ollama-safe server ...` manages the local GPU model server.
+# agent-safe: one launcher script for all three sandboxed coding agents.
+#
+# Install a copy of this file under the name of the agent you want; the name
+# it is started as decides which agent runs:
+#
+#   Command        Agent                   Image         Login volume
+#   claude-safe    Claude Code             claude-safe   claude-safe-php-home
+#   chatgpt-safe   OpenAI Codex CLI        codex-safe    chatgpt-safe-shared-home
+#   ollama-safe    OpenCode + local model  ollama-safe   ollama-safe-home
+#
+#   install -m 700 launchers/agent-safe ~/.local/bin/claude-safe
+#
+# Most of this file is shared security code that runs for every agent. Each
+# section below is tagged with who it applies to:
+#   [ALL AGENTS]          runs for claude-safe, chatgpt-safe and ollama-safe
+#   [ollama-safe ONLY]    the local model server and OpenCode settings
+#   [chatgpt-safe ONLY]   Codex login shortcuts
+#   [PER AGENT]           one line of settings per agent
 set -euo pipefail
 
 if ! docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"'; then
@@ -9,7 +24,9 @@ if ! docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"
 fi
 name=$(basename "$0")
 
-# --- Networks and LAN filter (shared by agents and the model server) --------
+# ============================================================================
+# [ALL AGENTS] Networks and LAN filter (also used by the ollama model server)
+# ============================================================================
 # agent-safe:   internet access, no traffic between containers, LAN rejected.
 # agent-ollama: internal only (no internet); links ollama-safe agents to the
 #               model server, which has no other network.
@@ -83,7 +100,11 @@ setup_networks() {
   apply_lan_filter "$agent_subnet" "$ollama_subnet" || exit 1
 }
 
-# --- ollama-safe server: local model server on the GPU ----------------------
+# ============================================================================
+# [ollama-safe ONLY] Model server: `ollama-safe server start|stop|status|pull ...`
+# ============================================================================
+# Ollama runs in its own container with the GPU. It never runs project code
+# and is reachable only by ollama-safe agents. The other agents skip this.
 ollama_container=ollama-server
 ollama_image=ollama-safe-server
 ollama_volume=ollama-safe-models
@@ -180,7 +201,9 @@ if [[ "$name" == ollama-safe && "${1:-}" == server ]]; then
   exit
 fi
 
-# --- Agent session ----------------------------------------------------------
+# ============================================================================
+# [ALL AGENTS] Only start inside a project folder
+# ============================================================================
 # Set PROJECTS_ROOT to an existing directory containing your projects.
 projects_root=${PROJECTS_ROOT:-"$HOME/Desktop/Projects"}
 if ! root=$(realpath -e -- "$projects_root") || ! project=$(realpath -e -- "$PWD"); then
@@ -189,17 +212,29 @@ fi
 if [[ "$root" == / || "$project" != "$root/"* || "$project" == "$root" ]]; then
   echo "Run from a project subdirectory inside $projects_root." >&2; exit 1
 fi
+# ============================================================================
+# [PER AGENT] Image, VM image, home folder and login volume
+# ============================================================================
+# The volume keeps the agent's login and settings between sessions. Volume
+# names predate the image names; they are kept so existing logins still work.
 case "$name" in
-  chatgpt-safe) image=chatgpt-safe-dev; vm_image=chatgpt-safe-dev-vm; home=/home/codex; volume=chatgpt-safe-shared-home ;;
-  claude-safe) image=claude-safe-php:2; vm_image=claude-safe-php-vm:2; home=/home/claude; volume=claude-safe-php-home ;;
-  ollama-safe) image=ollama-safe-agent; vm_image=ollama-safe-agent-vm; home=/home/opencode; volume=ollama-safe-home ;;
+  # Claude Code (PHP 8.3, Composer, Node.js 22)
+  claude-safe) image=claude-safe; vm_image=claude-safe-vm; home=/home/claude; volume=claude-safe-php-home ;;
+  # OpenAI Codex CLI, signed in with ChatGPT (Node.js 22)
+  chatgpt-safe) image=codex-safe; vm_image=codex-safe-vm; home=/home/codex; volume=chatgpt-safe-shared-home ;;
+  # OpenCode using the local Ollama model server (no account)
+  ollama-safe) image=ollama-safe; vm_image=ollama-safe-vm; home=/home/opencode; volume=ollama-safe-home ;;
   *) echo "Unknown launcher name '$name'; install as chatgpt-safe, claude-safe or ollama-safe." >&2; exit 1 ;;
 esac
 memory=4g
 pids=512
 vm_flags=()
-# Opt-in VM mode (AGENT_SAFE_VM=1): QEMU image, a persistent disk volume for this
-# project at /vm, and more memory for guests. /dev/kvm needs a second opt-in.
+
+# ============================================================================
+# [ALL AGENTS] Optional VM mode (AGENT_SAFE_VM=1)
+# ============================================================================
+# QEMU image, a persistent disk volume for this project at /vm, and more
+# memory for guests. /dev/kvm needs a second opt-in (AGENT_SAFE_KVM=1).
 if [[ "${AGENT_SAFE_VM:-0}" == 1 ]]; then
   image=$vm_image
   memory=${AGENT_SAFE_VM_MEMORY:-12g}
@@ -222,9 +257,17 @@ elif [[ "${AGENT_SAFE_KVM:-0}" == 1 ]]; then
   echo "AGENT_SAFE_KVM=1 only applies together with AGENT_SAFE_VM=1." >&2; exit 1
 fi
 
+
+# ============================================================================
+# [ALL AGENTS] Network: internet yes, your LAN no
+# ============================================================================
 setup_networks
 net_flags=(--network agent-safe)
 agent_env=()
+
+# ============================================================================
+# [ollama-safe ONLY] Model, model-server network and Git identity
+# ============================================================================
 if [[ "$name" == ollama-safe ]]; then
   if ! ollama_running; then
     echo "The local model server is not running. Start it with: ollama-safe server start" >&2; exit 1
@@ -253,7 +296,11 @@ if [[ "$name" == ollama-safe ]]; then
               --env GIT_CONFIG_KEY_1=user.email --env "GIT_CONFIG_VALUE_1=$git_email"
               --env GIT_CONFIG_KEY_2=core.hooksPath --env GIT_CONFIG_VALUE_2=/etc/agent-safe/hooks)
 fi
-# Optional: let your browser reach dev servers the agent runs, on 127.0.0.1 only.
+
+# ============================================================================
+# [ALL AGENTS] Optional dev-server ports (AGENT_SAFE_PORTS=8000,5173)
+# ============================================================================
+# Lets your browser reach dev servers the agent runs, on 127.0.0.1 only.
 if [[ -n "${AGENT_SAFE_PORTS:-}" ]]; then
   if [[ ! "$AGENT_SAFE_PORTS" =~ ^[1-9][0-9]{0,4}(,[1-9][0-9]{0,4})*$ ]]; then
     echo "AGENT_SAFE_PORTS must be comma-separated port numbers, e.g. 8000,5173." >&2; exit 1
@@ -267,7 +314,11 @@ if [[ -n "${AGENT_SAFE_PORTS:-}" ]]; then
   done
 fi
 
-# --- Secrets inside the project: covered by empty read-only files -----------
+
+# ============================================================================
+# [ALL AGENTS] Hide secrets in the project (.env, keys ...)
+# ============================================================================
+# They are covered by empty read-only files inside the container.
 # Matching files are hidden from the agent. Add more paths (files or folders,
 # relative to the project) to .agent-safe-hide; expose specific ones for one
 # launch with AGENT_SAFE_SHOW=".env:config/dev.key" (set by you, not the project).
@@ -318,11 +369,16 @@ if [[ -f "$project/.agent-safe-hide" ]]; then
 fi
 if (( ${#hidden[@]} )); then
   echo "agent-safe: hiding ${#hidden[@]} sensitive path(s) from the agent: ${hidden[*]}" >&2
+  # [ollama-safe ONLY] tell the commit guard which files are hidden.
   if [[ "$name" == ollama-safe ]]; then
     hidden_list=$(IFS=:; printf '%s' "${hidden[*]}")
     agent_env+=(--env "AGENT_SAFE_HIDDEN=$hidden_list")
   fi
 fi
+
+# ============================================================================
+# [chatgpt-safe ONLY] `chatgpt-safe login` and `chatgpt-safe status`
+# ============================================================================
 # Codex supports a device-code login; normal sessions do not repeat it.
 if [[ "$name" == chatgpt-safe && "${1:-}" == login ]]; then
   shift
@@ -331,6 +387,10 @@ elif [[ "$name" == chatgpt-safe && "${1:-}" == status ]]; then
   shift
   set -- login status "$@"
 fi
+
+# ============================================================================
+# [ALL AGENTS] Start the container
+# ============================================================================
 # Allocate a terminal only when one is attached, so piped/scripted use works.
 tty_flags=(-i)
 if [[ -t 0 && -t 1 ]]; then tty_flags+=(-t); fi

@@ -20,12 +20,20 @@ Launchers requiring rootless Docker expect `name=rootless` in the security optio
 Review the Dockerfiles and launchers first, including image tags, allowed project paths, mounts, working directory, authentication volumes, and security limits. From the repository root, build only images whose Dockerfiles exist:
 
 ```bash
-docker build -t claude-safe-php:2 docker/claude-safe-agent
-docker build -t chatgpt-safe-dev docker/chatgpt-safe-agent
+docker build -t claude-safe docker/claude-safe-agent
+docker build -t codex-safe docker/chatgpt-safe-agent
 docker image ls
 ```
 
-For optional VM mode (QEMU for OS testing), also build the `-vm` layers described in the [VM mode guide](vm.md). For the local GPU agent, build `ollama-safe-server` and `ollama-safe-agent` as described in the [ollama-safe guide](ollama.md).
+**Images built under the older names** (`claude-safe-php:2`, `chatgpt-safe-dev`, `ollama-safe-agent` and their `-vm` versions) are not used anymore. Rebuild them with the commands above, or give the existing ones the new names:
+
+```bash
+docker tag claude-safe-php:2 claude-safe
+docker tag chatgpt-safe-dev  codex-safe
+docker tag ollama-safe-agent ollama-safe
+```
+
+For optional VM mode (QEMU for OS testing), also build the `-vm` layers described in the [VM mode guide](vm.md). For the local GPU agent, build `ollama-safe-server` and `ollama-safe` as described in the [ollama-safe guide](ollama.md).
 
 These tags are examples; use the exact tag required by each launcher. Review base images and build steps, and keep credentials out of build contexts.
 

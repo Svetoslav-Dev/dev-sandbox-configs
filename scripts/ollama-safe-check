@@ -57,7 +57,7 @@ else
       note "free space under $root_dir: ${free_gb:-?} GB (images + default model need ~40 GB)"
     fi
   fi
-  for image in ollama-safe-server ollama-safe-agent; do
+  for image in ollama-safe-server ollama-safe; do
     if docker image inspect "$image" >/dev/null 2>&1; then pass "image $image built"; else bad "image $image missing (docs/ollama.md, setup step 5)"; fi
   done
 fi

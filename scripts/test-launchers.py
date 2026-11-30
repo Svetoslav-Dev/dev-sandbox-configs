@@ -55,8 +55,8 @@ esac
                               stdin=subprocess.DEVNULL)
 
     for name, image, volume in (
-        ("chatgpt-safe", "chatgpt-safe-dev", "chatgpt-safe-shared-home"),
-        ("claude-safe", "claude-safe-php:2", "claude-safe-php-home"),
+        ("chatgpt-safe", "codex-safe", "chatgpt-safe-shared-home"),
+        ("claude-safe", "claude-safe", "claude-safe-php-home"),
     ):
         result = run(name, project)
         assert result.returncode == 0, result.stderr
@@ -88,8 +88,8 @@ esac
     # VM mode: VM image, per-project disk volume at /vm, larger limits, still no KVM.
     vm_env = dict(env, AGENT_SAFE_VM="1")
     for name, vm_image in (
-        ("chatgpt-safe", "chatgpt-safe-dev-vm"),
-        ("claude-safe", "claude-safe-php-vm:2"),
+        ("chatgpt-safe", "codex-safe-vm"),
+        ("claude-safe", "claude-safe-vm"),
     ):
         result = subprocess.run([launcher(name)], cwd=project, env=vm_env,
                                 text=True, capture_output=True, check=False, stdin=subprocess.DEVNULL)
@@ -172,7 +172,7 @@ esac
     lines = result.stdout.splitlines()
     nets = [lines[i + 1] for i, line in enumerate(lines) if line == "--network"]
     assert nets == ["agent-safe", "agent-ollama"], nets
-    for value in ("ollama-safe-agent", "type=volume,source=ollama-safe-home,target=/home/opencode",
+    for value in ("ollama-safe", "type=volume,source=ollama-safe-home,target=/home/opencode",
                   "OPENCODE_MODEL=ollama/qwen3.6:35b", "OLLAMA_BASE_URL=http://ollama-server:11434/v1",
                   "GIT_CONFIG_KEY_2=core.hooksPath", "GIT_CONFIG_VALUE_2=/etc/agent-safe/hooks"):
         assert value in lines, ("ollama-safe", value)
@@ -207,7 +207,7 @@ esac
     result = launch(project, {"AGENT_SAFE_PORTS": "8000"}, "ollama-safe")
     assert result.returncode == 0 and "127.0.0.1:8000:8000" in result.stdout.splitlines(), "ports work like other agents"
     result = launch(project, {"AGENT_SAFE_VM": "1"}, "ollama-safe")
-    assert result.returncode == 0 and "ollama-safe-agent-vm" in result.stdout.splitlines()
+    assert result.returncode == 0 and "ollama-safe-vm" in result.stdout.splitlines()
     # ollama-safe server: works outside projects; GPU only for the server.
     def server(*args, extra=None):
         return subprocess.run([launcher("ollama-safe"), "server", *args], cwd=base,

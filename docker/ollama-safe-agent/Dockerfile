@@ -1,7 +1,7 @@
 # ollama-safe agent: OpenCode (open source, MIT) using only the local Ollama
 # server. Its policy lives in /etc/opencode/opencode.json, the system config
 # that project files cannot override.
-#   docker build -t ollama-safe-agent docker/ollama-safe-agent
+#   docker build -t ollama-safe docker/ollama-safe-agent
 # Pin an exact release for repeatable builds, e.g. --build-arg OPENCODE_VERSION=2.x.y
 FROM node:22-bookworm-slim
 ARG OPENCODE_VERSION=2
