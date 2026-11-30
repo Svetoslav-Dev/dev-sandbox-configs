@@ -1,0 +1,23 @@
+#!/bin/sh
+# Installed via core.hooksPath by the ollama-safe launcher. Refuses commits that
+# include a file the launcher hid from the agent (it appears empty inside the
+# container, so committing it would wipe the real content), then runs the
+# project's own pre-commit hook if it has one.
+set -eu
+if [ -n "${AGENT_SAFE_HIDDEN:-}" ]; then
+  git diff --cached --name-only | while IFS= read -r path; do
+    rest=$AGENT_SAFE_HIDDEN
+    while [ -n "$rest" ]; do
+      hidden=${rest%%:*}
+      case "$rest" in *:*) rest=${rest#*:} ;; *) rest= ;; esac
+      case "$path" in
+        "$hidden"|"$hidden"/*)
+          echo "agent-safe: refusing to commit hidden file '$path' (it is empty inside the sandbox)." >&2
+          echo "Unstage it with: git restore --staged -- '$path'" >&2
+          exit 1 ;;
+      esac
+    done
+  done
+fi
+project_hook="$(git rev-parse --git-dir)/hooks/pre-commit"
+if [ -x "$project_hook" ]; then exec "$project_hook" "$@"; fi

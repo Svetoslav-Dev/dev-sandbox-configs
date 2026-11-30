@@ -1,13 +1,20 @@
-# ollama-safe agent: Aider (open source, Apache-2.0), talking only to the local
-# Ollama server. No OpenAI or Anthropic software, no account.
+# ollama-safe agent: OpenCode (open source, MIT) using only the local Ollama
+# server. Its policy lives in /etc/opencode/opencode.json, the system config
+# that project files cannot override. Network access is limited to the
+# allowlist proxy (see docker/egress-proxy).
 #   docker build -t ollama-safe-agent docker/ollama-agent
-FROM python:3.12-slim-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git ripgrep \
+# Pin an exact release for repeatable builds, e.g. --build-arg OPENCODE_VERSION=2.x.y
+FROM node:22-bookworm-slim
+ARG OPENCODE_VERSION=2
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git ripgrep python3 make \
     && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir aider-chat \
-    && mkdir -p /home/aider
-COPY --chmod=755 aider-local /usr/local/bin/aider-local
-# The root filesystem is read-only at runtime; update Aider by rebuilding the image.
-ENV HOME=/home/aider PIP_NO_CACHE_DIR=1
+    && npm install -g "@opencode/cli@${OPENCODE_VERSION}" \
+    && npm cache clean --force \
+    && mkdir -p /home/opencode
+COPY opencode.json /etc/opencode/opencode.json
+COPY --chmod=755 hooks/pre-commit /etc/agent-safe/hooks/pre-commit
+COPY --chmod=755 opencode-local /usr/local/bin/opencode-local
+# The root filesystem is read-only at runtime; update OpenCode by rebuilding.
+ENV HOME=/home/opencode
 WORKDIR /workspace
-ENTRYPOINT ["aider-local"]
+ENTRYPOINT ["opencode-local"]

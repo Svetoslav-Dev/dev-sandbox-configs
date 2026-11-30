@@ -1,25 +1,26 @@
 # ollama-safe: a local coding agent on your own GPU
 
-`ollama-safe` is a third agent launcher, alongside `chatgpt-safe` and `claude-safe`. It runs [Aider](https://aider.chat), an open-source (Apache-2.0) coding assistant with no ties to an AI vendor, against models served **locally** by Ollama on your GPU. No OpenAI or Anthropic software is in its image. It needs no account and no sign-in, and it keeps working when the Anthropic and OpenAI services are down. It uses the same sandbox as the other agents: one project folder, read-only image, dropped capabilities, hidden secret files, and optional [VM mode](vm.md).
+`ollama-safe` is a third agent launcher, alongside `chatgpt-safe` and `claude-safe`. It runs [OpenCode](https://opencode.ai), an open-source (MIT) autonomous coding agent similar to Claude Code, against models served **locally** by Ollama on your GPU. No OpenAI or Anthropic software is in its image, it needs no account, and it keeps working when the Anthropic and OpenAI services are down. It uses the same sandbox as the other agents: one project folder, read-only image, dropped capabilities, hidden secret files, and optional [VM mode](vm.md).
 
-**Network:** like the other agents, it can reach the internet but not your LAN (the LAN filter), so it can install packages and use Git remotes. It also joins an internal network that only it and the model server share. The model server itself stays offline except while you run `ollama-safe server pull`.
-
-**Privacy:** Aider is configured for the local Ollama server only (`ollama_chat/<model>` via `OLLAMA_API_BASE`). Its optional analytics and its update check are switched off, so prompts and code go only to your own GPU.
+**Privacy is enforced by the network, not by trusting the agent.** The agent container is only on an internal network. It reaches the model server directly, and everything else goes through an **allowlist proxy** that forwards only to package registries and Git hosts. OpenCode's own services, model catalogs, AI vendors, analytics endpoints and everything else are refused, so your code and prompts stay on your machine. The model server is offline except while you run `ollama-safe server pull`.
 
 ```
- ┌ ollama-safe agent (Aider) ──────┐   agent-ollama (internal)   ┌ ollama-server ───────────────┐
+ ┌ ollama-safe agent (OpenCode) ───┐   agent-ollama (internal)   ┌ ollama-server ───────────────┐
  │ /workspace = this project only  │──────────────────────────►  │ Ollama ROCm, :11434          │
- │ no GPU, no login                │   only agent ↔ server       │ /dev/kfd + /dev/dri (GPU)    │
- └───────────────┬─────────────────┘                             │ models: volume               │
-                 │ agent-safe (LAN filter)                       │   ollama-safe-models         │
-                 ▼                                               └──────────────┬───────────────┘
-          internet ✓  LAN ✗                           only during `server pull` ▼ (LAN filter)
-                                                                   registry.ollama.ai ✓  LAN ✗
+ │ no GPU, no login, no ports      │                             │ GPU devices, models volume   │
+ └───────────────┬─────────────────┘                             └──────────────┬───────────────┘
+                 │ HTTP(S)_PROXY                              only during `server pull` ▼
+                 ▼                                                  registry.ollama.ai ✓  LAN ✗
+ ┌ agent-proxy (allowlist) ────────┐
+ │ unprivileged, read-only         │──► npm, PyPI, Packagist, crates.io, GitHub, GitLab, Debian ✓
+ └─────────────────────────────────┘──► opencode.ai, models.dev, AI vendors, anything else  ✗
+                                         your LAN  ✗ (LAN filter)
 ```
 
-- **GPU access is limited to the model server.** The agent container never gets a GPU device.
-- **The server opens no ports on your machine.** Only `ollama-safe` agents join its network; `claude-safe` and `chatgpt-safe` cannot reach it.
-- **The agent stores no credentials.** Its home volume, `ollama-safe-home`, holds Aider settings and caches only. Aider also keeps its chat history in `.aider*` files in the project; it offers to add them to `.gitignore`.
+- **Policy the project cannot change:** OpenCode's settings live in its *system* config, `/etc/opencode/opencode.json` in the read-only image, which project files cannot override. Updates are off (`"update": "disable"`), session sharing is off (`"share": "disabled"`), web search and web fetch are denied, and access outside `/workspace` is denied. Editing files and running commands inside the sandbox is allowed, because the container is the security boundary.
+- **GPU access is limited to the model server.** The agent and the proxy never get a GPU device.
+- **No ports on your machine.** Neither the server nor the proxy publishes ports. `claude-safe` and `chatgpt-safe` cannot reach either of them.
+- **The agent stores no credentials.** Its home volume, `ollama-safe-home`, holds OpenCode's settings and session history only.
 
 ## Requirements
 
@@ -47,8 +48,9 @@
 ## Build
 
 ```bash
-docker build -t ollama-safe-agent docker/ollama-agent           # Aider wired to the local server
+docker build -t ollama-safe-agent docker/ollama-agent           # OpenCode + local-only policy
 docker build -t ollama-safe-server docker/ollama                # Ollama ROCm (AMD GPU)
+docker build -t agent-safe-proxy docker/egress-proxy            # allowlist proxy
 # Optional VM mode for the agent:
 docker build --build-arg BASE=ollama-safe-agent -t ollama-safe-agent-vm docker/vm-tools
 install -m 700 launchers/ollama-safe "$HOME/.local/bin/ollama-safe"
@@ -59,15 +61,14 @@ For a machine without an AMD GPU, build with `--build-arg OLLAMA_TAG=latest`. Pi
 ## Run
 
 ```bash
-ollama-safe server start          # GPU server in the background
+ollama-safe server start          # GPU model server + allowlist proxy in the background
 ollama-safe server status         # shows whether Ollama found the GPU (look for "rocm")
 ollama-safe server pull qwen3.6:35b   # the default coding model (~23 GB); the only time the server goes online
 
 cd ~/Desktop/Projects/myapp
-ollama-safe                                   # interactive coding session
-ollama-safe exec "add tests for the parser"   # one-shot: Aider applies the change and exits
-ollama-safe src/parser.py                     # start with these files in Aider's context
-OLLAMA_SAFE_MODEL=qwen3-coder:30b ollama-safe # another model
+ollama-safe                                   # interactive OpenCode session
+ollama-safe exec "add tests for the parser"   # one-shot task (opencode run), then exit
+OLLAMA_SAFE_MODEL=devstral-small-2:24b ollama-safe   # another model
 
 ollama-safe server list | ps | run MODEL | stop
 ```
@@ -77,13 +78,34 @@ ollama-safe server list | ps | run MODEL | stop
 | `OLLAMA_SAFE_MODEL` | `qwen3.6:35b` | Model the agent uses |
 | `OLLAMA_SAFE_CONTEXT` | `32768` | Context window. Agents need a large one; lower it if the model no longer fits in VRAM |
 | `OLLAMA_SAFE_SERVER_MEMORY` | `24g` | RAM limit for the server container; holds the part of the model that does not fit on the GPU |
-| `OLLAMA_SAFE_GIT_NAME` / `OLLAMA_SAFE_GIT_EMAIL` | your host Git identity | Author of Aider's commits (shown with "(aider)") |
+| `OLLAMA_SAFE_GIT_NAME` / `OLLAMA_SAFE_GIT_EMAIL` | your host Git identity | Author of the agent's commits |
 
-`AGENT_SAFE_PORTS`, `AGENT_SAFE_SHOW`, `AGENT_SAFE_VM` and `AGENT_SAFE_KVM` work as for the other agents. Pull models with `ollama-safe server pull` before a session; the server is offline otherwise.
+`AGENT_SAFE_SHOW`, `AGENT_SAFE_VM` and `AGENT_SAFE_KVM` work as for the other agents. `AGENT_SAFE_PORTS` is refused, because the agent is only on an internal network. Pull models with `ollama-safe server pull` before a session; the server is offline otherwise.
 
-## How Aider differs from Claude Code and Codex
+## The allowlist
 
-Aider edits the files you add to the chat (`/add path`, or list them on the command line) and proposes shell commands, which it runs after you confirm. It runs your tests with `/test` and your linter with `/lint`. It explores the repository less on its own than Claude Code does, so point it at the relevant files. **Aider commits its own edits** to the project's Git repository, one commit per change, with "(aider)" added to the author name. Undo the last one with `/undo` in the session, or with `git revert`/`git reset` afterwards. The commit identity is your host's `git config --global user.name`/`user.email`; set `OLLAMA_SAFE_GIT_NAME` and `OLLAMA_SAFE_GIT_EMAIL` to use another, or it falls back to `ollama-safe <ollama-safe@localhost>`. Aider does **not** commit files that were already modified before it started editing (`--no-dirty-commits`), so a tracked secret file that the launcher hides (shown as empty) is never committed. The container has no Git credentials, so it cannot push; push yourself after reviewing. In `exec` mode it answers every question with yes (`--yes-always`), so run one-shot tasks only in projects where that is acceptable. Type `/help` in a session for the full command list.
+The built-in list, in `docker/egress-proxy/allowlist`, allows these package registries and Git hosts:
+
+- **JavaScript:** npm, Yarn, Node.js downloads
+- **Python:** PyPI
+- **PHP:** Packagist
+- **Rust:** crates.io, rustup
+- **Go:** the Go module proxy
+- **Git hosts:** GitHub (including raw content), GitLab, Bitbucket
+- **Debian:** Debian mirrors
+
+To change it, copy that file to `~/.config/agent-safe/proxy-allowlist`, edit it (one extended regular expression per host, e.g. `(^|\.)example\.org$`), then run `ollama-safe server stop` and `ollama-safe server start`. Your file **replaces** the built-in list. Keep `^ollama-server$` in it. Refused requests appear in `docker logs agent-proxy`. Only tools that honour the standard `HTTP(S)_PROXY` variables (npm, pip, Composer, Cargo, Git over HTTPS, curl) can reach the internet. Anything else fails, which is intended.
+
+Allowing GitHub means the agent could, in principle, upload content to GitHub. It has no GitHub credentials, so it cannot push to your repositories. Remove hosts you do not need.
+
+## Working with OpenCode
+
+OpenCode works like Claude Code: it explores the repository, edits files, runs commands and tests, and iterates on its own. Inside the sandbox it does this **without asking**, because the container limits what it can touch. Give it a task and review the result.
+
+- **Commits:** ask it to commit when you are happy, or include "commit when done" in the task. Commits use your host Git identity (override with `OLLAMA_SAFE_GIT_NAME`/`OLLAMA_SAFE_GIT_EMAIL`; the fallback is `ollama-safe <ollama-safe@localhost>`).
+- **Commit guard:** a guard hook refuses any commit that includes a file the launcher hid. Such files appear empty inside the sandbox, so committing them would wipe your real content. The project's own `pre-commit` hook still runs after the guard. The guard protects against mistakes, not deliberate bypasses (`git commit --no-verify`).
+- **No pushing:** the container has no Git credentials. Review the changes and push them yourself.
+- **More commands:** see `opencode --help` inside a session.
 
 ## Default model: `qwen3.6:35b` (Qwen3.6-35B-A3B)
 
@@ -105,7 +127,7 @@ Local models are still weaker than the cloud models on large refactors. They sui
 
 ## Not tested yet
 
-The images, ROCm detection of the GPU, GPU access under rootless Docker, Aider's Ollama wiring (`OLLAMA_API_BASE`, `ollama_chat/` models), and the internal-network and pull-time connect/disconnect setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
+The images, ROCm detection of the GPU, GPU access under rootless Docker, OpenCode's Ollama configuration (`providers.ollama.settings.baseURL`, `{env:...}` substitution in the system config) and its behaviour when its own services are unreachable, the tinyproxy allowlist (`FilterType ere`) and proxy support in each tool, and the internal-network and pull-time connect/disconnect setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
 
 ## Upgrading from the old `scripts/ollama-safe`
 

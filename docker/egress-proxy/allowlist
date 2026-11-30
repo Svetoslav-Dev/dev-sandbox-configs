@@ -1,0 +1,17 @@
+(^|\.)npmjs\.org$
+(^|\.)yarnpkg\.com$
+(^|\.)pypi\.org$
+(^|\.)pythonhosted\.org$
+(^|\.)packagist\.org$
+(^|\.)crates\.io$
+(^|\.)rustup\.rs$
+(^|\.)github\.com$
+(^|\.)githubusercontent\.com$
+(^|\.)gitlab\.com$
+(^|\.)bitbucket\.org$
+(^|\.)deb\.debian\.org$
+(^|\.)security\.debian\.org$
+(^|\.)nodejs\.org$
+(^|\.)golang\.org$
+(^|\.)proxy\.golang\.org$
+^ollama-server$
