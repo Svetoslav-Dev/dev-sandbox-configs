@@ -47,4 +47,5 @@ __pycache__/
 
 # Local AI handoff notes (not shared through Git)
 /CLAUDE.md
+/AGENTS.md
 /.ai-handoff.md

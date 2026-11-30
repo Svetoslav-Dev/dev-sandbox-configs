@@ -207,7 +207,7 @@ The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, mod
 ## Contributing and keeping your copy clean
 
 - **Never commit secrets:** no Docker volumes, `.env` files, Claude/ChatGPT authentication files, SSH keys, private project data or session logs. `.gitignore` covers the common ones; check `git diff --cached` before every commit.
-- **Keep the protections:** changes must keep the safeguards listed in [`AGENTS.md`](AGENTS.md). Run `python3 scripts/test-launchers.py` before sending them.
+- **Keep the protections:** changes must keep the controls described in [Security](docs/security.md). Run `python3 scripts/test-launchers.py` before sending them.
 - **Mind your commit email:** Git records your address in every commit. Use your GitHub `noreply` address if you don't want it published.
 
 ## License
