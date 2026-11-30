@@ -33,6 +33,14 @@ The images disable Claude Code's auto-updater because the container filesystem i
 
 The Rust toolchain lives in the read-only image, so `rustup` cannot install another toolchain, target or component at runtime, and a project `rust-toolchain.toml` requesting one will fail. Add what you need to `docker/claude-desktop/Dockerfile` (for example `RUN rustup target add <target>`) and rebuild. Cargo's registry and Git caches are kept in the home volume.
 
+## Network and hidden files
+
+- `Could not apply the LAN filter` or `Cannot read the rootless dockerd PID`: the launcher needs `nsenter` (util-linux) and `iptables` on the host, and `$XDG_RUNTIME_DIR/docker.pid` from a running rootless dockerd. The launcher refuses to start rather than run without the filter.
+- `... has IPv6 enabled` or `... exactly one IPv4 subnet`: the `agent-safe` network was created by hand with other options. Remove it while no agent is running (`docker network rm agent-safe`); the launcher recreates it.
+- The agent can't reach a database or API on your LAN: this is intended. Run the service inside the container, or use a public or tunnelled endpoint.
+- The app fails because `.env` is empty: the launcher printed which paths it hid. Expose one for a session with `AGENT_SAFE_SHOW=.env`, or better, give the project a development-only `.env` without real credentials and keep the real one elsewhere.
+- Can't open the dev server from the browser: start with `AGENT_SAFE_PORTS=8000` and make the server listen on `0.0.0.0` inside the container.
+
 ## VM mode
 
 - `Unable to find image '...-vm'`: build the VM layer for that launcher; see the [VM mode guide](vm.md).

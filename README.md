@@ -12,7 +12,7 @@ The repository includes Dockerfiles for ChatGPT/Codex, Claude PHP/Laravel, and C
 
 The PHP image includes PHP, Composer, Node.js 22 and common database extensions. The desktop image includes Rust, Node.js 22 and Linux Tauri build dependencies. The ChatGPT image includes Node.js, Git and ripgrep. The launchers share one script (`launchers/agent-safe`); the name it is installed under selects the image. Package versions and upstream image tags can change on rebuild; review updates before rebuilding.
 
-The launchers use `~/Desktop/Projects` by default; set `PROJECTS_ROOT` to another existing projects directory if needed. Run them from a subdirectory of that root. Each launcher uses a persistent home volume shared by projects using that launcher, so those projects' containers can access the same credentials. Network access is enabled. These controls do not eliminate container escape or data exposure risks.
+The launchers use `~/Desktop/Projects` by default; set `PROJECTS_ROOT` to another existing projects directory if needed. Run them from a subdirectory of that root. Each launcher uses a persistent home volume shared by projects using that launcher, so those projects' containers can access the same credentials. Agents can reach the internet but not your local network, and common secret files in the project are hidden from them. These controls do not eliminate container escape or data exposure risks.
 
 ## How the agents are isolated from your machine
 
@@ -20,7 +20,8 @@ Each launch puts three layers between the agent and your machine:
 
 1. **Rootless Docker.** The Docker daemon runs as your ordinary user inside a user namespace. "root" in a container is your unprivileged user on the host, not real root.
 2. **Container restrictions.** Read-only image, all Linux capabilities dropped, `no-new-privileges`, and memory and process limits.
-3. **Minimal mounts.** Only the current project folder and the agent's own login volume. Your home directory, SSH keys, other projects and the Docker socket are never mounted.
+3. **Minimal mounts.** Only the current project folder and the agent's own login volume. Your home directory, SSH keys, other projects and the Docker socket are never mounted. Inside the project, `.env` files, private keys and credential files are covered by empty read-only files.
+4. **Internet, but no local network.** Agents use their own Docker network. On every launch, firewall rules inside rootless Docker's network namespace reject traffic to your LAN, router, VPN/Tailscale ranges and host services. If the rules can't be applied, the launcher refuses to start.
 
 ```
 ┌──────────────────────────────── Your machine (Debian / WSL2) ────────────────────────────────┐
@@ -30,14 +31,16 @@ Each launch puts three layers between the agent and your machine:
 │  your user ─┬─ ~/.ssh, ~/.bashrc, browser, other files      NOT mounted                      │
 │             ├─ ~/Desktop/Projects/                          root itself is refused           │
 │             │     ├─ project-a/  ◄──────── bind mount ──────────────┐   only the folder      │
-│             │     └─ project-b/             (not mounted now)       │   you launched from    │
+│             │     │    └─ .env, *.pem, id_ed25519 …  hidden ────────┤   you launched from    │
+│             │     └─ project-b/             (not mounted now)       │                        │
 │             │                                                       │                        │
 │             └─ rootless dockerd  (user namespace: container root = your user, no host root)  │
 │                   │                                                 │                        │
 │   ┌───────────────┴─────────────────────────────────────────────────┼─────────────────────┐  │
 │   │ container: claude-safe / claude-desktop / chatgpt-safe          │                     │  │
 │   │                                                                 ▼                     │  │
-│   │   /workspace  ◄── project-a (read/write)        agent: claude  or  codex (ChatGPT)    │  │
+│   │   /workspace  ◄── project-a (read/write, secrets shown as empty files)                │  │
+│   │                                                 agent: claude  or  codex (ChatGPT)    │  │
 │   │   /home/…     ◄── named volume: login + settings for this launcher only               │  │
 │   │   /tmp        ◄── 1 GB tmpfs (gone on exit)                                           │  │
 │   │   /  (image)  ◄── read-only                                                           │  │
@@ -45,10 +48,16 @@ Each launch puts three layers between the agent and your machine:
 │   │   --cap-drop ALL   --security-opt no-new-privileges   --memory 4g   --pids-limit 512  │  │
 │   │   no Docker socket   no --privileged   no host network   no devices                   │  │
 │   └───────────────────────────────────────────┬───────────────────────────────────────────┘  │
-│                                               │ outbound network (enabled)                   │
-└───────────────────────────────────────────────┼──────────────────────────────────────────────┘
-                                                ▼
-                               Anthropic / OpenAI APIs, package registries
+│                                               │ network "agent-safe"                         │
+│                               ┌───────────────┴───────────────┐                              │
+│                               │ LAN filter (applied at launch)│                              │
+│                               └───────┬───────────────┬───────┘                              │
+│   router, NAS, printer, other PCs,    │               │                                      │
+│   host services, Tailscale ◄── ✗ ─────┘               │                                      │
+│   (10/8 172.16/12 192.168/16 100.64/10 169.254/16 127/8 multicast)                           │
+└───────────────────────────────────────────────────────┼──────────────────────────────────────┘
+                                                        ▼ ✓
+                               internet: Anthropic / OpenAI APIs, package registries, Git hosts
 ```
 
 ### What happens when you run a launcher
@@ -69,8 +78,14 @@ Each launch puts three layers between the agent and your machine:
      claude-desktop → claude-safe-desktop  + claude-safe-desktop-home
                      │
                      ▼
+   apply LAN filter in rootless Docker's namespace ── fails or IPv6 on ─► refuse
+                     │
+                     ▼
+   find .env / keys / credential files (+ .agent-safe-hide) → cover with empty read-only files
+                     │
+                     ▼
    docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges ...
-              -v project-a:/workspace   -v <home volume>:/home/<agent>
+              --network agent-safe   -v project-a:/workspace   -v <home volume>:/home/<agent>
                      │
                      ▼
    agent runs in /workspace; the container is deleted on exit (the volumes stay)
@@ -87,7 +102,21 @@ Each launch puts three layers between the agent and your machine:
    used with that launcher, so code in any of those projects can read that login.
 ```
 
-**What this does *not* protect against:** the agent can read and change everything in the mounted project, including any secrets you keep there. It has internet access, so it can send project contents out. A kernel or container-runtime vulnerability could still allow an escape, which rootless mode limits to your user account. See [security](docs/security.md).
+### What the agent can still reach
+
+- **Inside its container:** anything it starts there is reachable on `localhost`, such as `php artisan serve`, `npm run dev`, a test database process, or a VM guest. This works as usual.
+- **From your browser:** to open a dev server it runs, publish the port to `127.0.0.1` only, for example `AGENT_SAFE_PORTS=8000,5173 claude-safe`, then open `http://localhost:8000`. Use `--host 0.0.0.0` inside the container so the server listens on more than the container's own loopback.
+- **Hidden files:** to give the agent one specific hidden file for a session, set `AGENT_SAFE_SHOW=".env.testing"` (colon-separated). To hide more files or folders, list them in `.agent-safe-hide` in the project.
+
+```
+  agent ──► localhost:8000 inside the container            ✓  its own servers, DBs, VMs
+  agent ──► api.anthropic.com / registry.npmjs.org          ✓  internet
+  agent ──► 192.168.1.1 (router), 192.168.1.20 (NAS)        ✗  rejected
+  agent ──► your host's services, other containers' ports   ✗  rejected
+  you   ──► http://127.0.0.1:8000  (AGENT_SAFE_PORTS=8000)  ✓  only on this machine
+```
+
+**What this does *not* protect against:** the agent can read and change everything in the mounted project except the hidden files. Secrets inside ordinary files, such as hard-coded keys or Git history, are not detected. It has internet access, so it can send project contents out. The LAN filter covers IPv4; the agent network refuses to start with IPv6 enabled. A kernel or container-runtime vulnerability could still allow an escape, which rootless mode limits to your user account. See [security](docs/security.md).
 
 ## VM mode: testing operating systems
 

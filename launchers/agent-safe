@@ -47,6 +47,122 @@ if [[ "${AGENT_SAFE_VM:-0}" == 1 ]]; then
 elif [[ "${AGENT_SAFE_KVM:-0}" == 1 ]]; then
   echo "AGENT_SAFE_KVM=1 only applies together with AGENT_SAFE_VM=1." >&2; exit 1
 fi
+
+# --- Network: internet yes, local network no --------------------------------
+# Agents run on a dedicated bridge network. Every launch (re)applies firewall
+# rules inside rootless Docker's own network namespace (no host root needed)
+# that reject traffic from that network to private, link-local, CGNAT,
+# loopback and multicast ranges. Failure to apply them refuses the launch.
+network=agent-safe
+if ! docker network inspect "$network" >/dev/null 2>&1; then
+  docker network create --driver bridge \
+    -o com.docker.network.bridge.enable_icc=false "$network" >/dev/null
+fi
+read -r ipv6 subnets < <(docker network inspect -f '{{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' "$network")
+if [[ "$ipv6" != false ]]; then
+  echo "Docker network '$network' has IPv6 enabled, which the LAN filter does not cover." >&2; exit 1
+fi
+subnet=${subnets%% *}
+extra_subnets=${subnets#"$subnet"}
+if [[ ! "$subnet" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ || -n "${extra_subnets// /}" ]]; then
+  echo "Docker network '$network' must have exactly one IPv4 subnet (found '$subnets')." >&2; exit 1
+fi
+pid_file=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.pid
+if ! dockerd_pid=$(cat -- "$pid_file" 2>/dev/null) || [[ ! "$dockerd_pid" =~ ^[0-9]+$ ]]; then
+  echo "Cannot read the rootless dockerd PID from $pid_file; LAN filter not applied." >&2; exit 1
+fi
+if ! nsenter -U --preserve-credentials -n -m -t "$dockerd_pid" bash -s -- "$subnet" <<'FIREWALL'
+set -euo pipefail
+subnet=$1
+ipt() { iptables -w "$@"; }
+# Outbound/forwarded traffic from the agent network.
+ipt -N AGENT-SAFE 2>/dev/null || true
+ipt -F AGENT-SAFE
+ipt -A AGENT-SAFE -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+ipt -A AGENT-SAFE -d "$subnet" -j RETURN
+for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 \
+           172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4; do
+  ipt -A AGENT-SAFE -d "$net" -j REJECT --reject-with icmp-admin-prohibited
+done
+# Traffic from the agent network to Docker's own namespace (gateway, other
+# containers' published ports). DNS uses Docker's resolver inside the container.
+ipt -N AGENT-SAFE-IN 2>/dev/null || true
+ipt -F AGENT-SAFE-IN
+ipt -A AGENT-SAFE-IN -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+ipt -A AGENT-SAFE-IN -j REJECT --reject-with icmp-admin-prohibited
+ipt -C DOCKER-USER -s "$subnet" -j AGENT-SAFE 2>/dev/null || ipt -I DOCKER-USER 1 -s "$subnet" -j AGENT-SAFE
+ipt -C INPUT -s "$subnet" -j AGENT-SAFE-IN 2>/dev/null || ipt -I INPUT 1 -s "$subnet" -j AGENT-SAFE-IN
+FIREWALL
+then
+  echo "Could not apply the LAN filter in rootless Docker's network namespace; refusing to start." >&2; exit 1
+fi
+net_flags=(--network "$network")
+# Optional: let your browser reach dev servers the agent runs, on 127.0.0.1 only.
+if [[ -n "${AGENT_SAFE_PORTS:-}" ]]; then
+  if [[ ! "$AGENT_SAFE_PORTS" =~ ^[1-9][0-9]{0,4}(,[1-9][0-9]{0,4})*$ ]]; then
+    echo "AGENT_SAFE_PORTS must be comma-separated port numbers, e.g. 8000,5173." >&2; exit 1
+  fi
+  IFS=, read -r -a ports <<<"$AGENT_SAFE_PORTS"
+  for port in "${ports[@]}"; do
+    if (( port > 65535 )); then
+      echo "AGENT_SAFE_PORTS: $port is not a valid port." >&2; exit 1
+    fi
+    net_flags+=(--publish "127.0.0.1:$port:$port")
+  done
+fi
+
+# --- Secrets inside the project: covered by empty read-only files -----------
+# Matching files are hidden from the agent. Add more paths (files or folders,
+# relative to the project) to .agent-safe-hide; expose specific ones for one
+# launch with AGENT_SAFE_SHOW=".env:config/dev.key" (set by you, not the project).
+hide_flags=()
+hidden=()
+declare -A show=()
+if [[ -n "${AGENT_SAFE_SHOW:-}" ]]; then
+  IFS=: read -r -a show_list <<<"$AGENT_SAFE_SHOW"
+  for rel in "${show_list[@]}"; do [[ -n "$rel" ]] && show["$rel"]=1; done
+fi
+hide_path() {
+  local path=$1 rel
+  rel=${path#"$project"/}
+  [[ -n "${show["$rel"]:-}" ]] && return 0
+  if [[ "$rel" == *[,:]* || "$rel" == *$'\n'* ]]; then
+    echo "Cannot hide '$rel' (comma, colon or newline in name). Rename it or list it in AGENT_SAFE_SHOW." >&2; exit 1
+  fi
+  if [[ -d "$path" ]]; then
+    hide_flags+=(--tmpfs "/workspace/$rel:ro,size=4k")
+  else
+    hide_flags+=(--mount "type=bind,source=/dev/null,target=/workspace/$rel,readonly")
+  fi
+  hidden+=("$rel")
+}
+while IFS= read -r -d '' path; do
+  hide_path "$path"
+done < <(find "$project" \( -name node_modules -o -name vendor -o -name .git -o -name target \) -prune -o \
+  -type f \( -name .env -o -name '.env.*' -o -name '*.pem' -o -name '*.key' -o -name '*.p12' \
+  -o -name '*.pfx' -o -name '*.jks' -o -name '*.keystore' -o -name '*.kdbx' -o -name 'id_rsa' \
+  -o -name 'id_dsa' -o -name 'id_ecdsa' -o -name 'id_ed25519' -o -name credentials.json \
+  -o -name auth.json -o -name .netrc -o -name .pgpass -o -name '*.tfstate' -o -name '*.tfvars' \) \
+  ! -name .env.example ! -name .env.sample ! -name .env.dist ! -name .env.template -print0)
+if [[ -f "$project/.agent-safe-hide" ]]; then
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%%#*}
+    line=${line#"${line%%[![:space:]]*}"}
+    line=${line%"${line##*[![:space:]]}"}
+    [[ -z "$line" ]] && continue
+    # Hide only real paths inside the project; skip missing ones and symlinks.
+    target="$project/${line%/}"
+    [[ -e "$target" && ! -L "$target" ]] || continue
+    resolved=$(realpath -e -- "$target") || continue
+    [[ "$resolved" == "$project/"* ]] || continue
+    already=0
+    for h in "${hidden[@]}"; do [[ "$project/$h" == "$resolved" ]] && already=1; done
+    [[ $already == 1 ]] || hide_path "$resolved"
+  done <"$project/.agent-safe-hide"
+fi
+if (( ${#hidden[@]} )); then
+  echo "agent-safe: hiding ${#hidden[@]} sensitive path(s) from the agent: ${hidden[*]}" >&2
+fi
 # Codex supports a device-code login; normal sessions do not repeat it.
 if [[ "$name" == chatgpt-safe && "${1:-}" == login ]]; then
   shift
@@ -62,8 +178,10 @@ if [[ -t 0 && -t 1 ]]; then tty_flags+=(-t); fi
 # that unpack and run helpers there. /workspace and $home are executable anyway.
 exec docker run --rm "${tty_flags[@]}" --cap-drop ALL --security-opt no-new-privileges \
   --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
-  --memory "$memory" --pids-limit "$pids" \
+  --memory "$memory" --memory-swap "$memory" --pids-limit "$pids" \
+  "${net_flags[@]}" \
   --mount "type=bind,source=$project,target=/workspace" \
   --mount "type=volume,source=$volume,target=$home" \
+  "${hide_flags[@]}" \
   "${vm_flags[@]}" \
   --workdir /workspace "$image" "$@"
