@@ -12,9 +12,26 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
     project = root / "example"
     project.mkdir(parents=True)
     docker = base / "docker"
-    docker.write_text("#!/bin/sh\nif [ \"$1\" = info ]; then printf '[\"name=rootless\"]\\n'; else printf '%s\\n' \"$@\"; fi\n")
+    # Docker mock: rootless info, an existing agent-safe network, and run args echoed.
+    docker.write_text("""#!/bin/sh
+case "$1 $2" in
+  "info "*) printf '["name=rootless"]\\n' ;;
+  "network inspect") [ "$3" = -f ] && printf '%s\\n' "${MOCK_NET:-false 172.30.0.0/16 }" ;;
+  "network create") echo create >>"$MOCK_LOG" ;;
+  *) printf '%s\\n' "$@" ;;
+esac
+""")
     docker.chmod(0o755)
-    env = dict(os.environ, PATH=f"{base}:{os.environ['PATH']}", PROJECTS_ROOT=str(root))
+    # nsenter mock: records its arguments and the firewall script it receives.
+    nsenter = base / "nsenter"
+    nsenter.write_text('#!/bin/sh\nprintf \'%s\\n\' "$@" >"$MOCK_LOG.ns"; cat >>"$MOCK_LOG.ns"; exit "${MOCK_NSENTER_RC:-0}"\n')
+    nsenter.chmod(0o755)
+    runtime = base / "runtime"
+    runtime.mkdir()
+    (runtime / "docker.pid").write_text("4242\n")
+    log = base / "mock.log"
+    env = dict(os.environ, PATH=f"{base}:{os.environ['PATH']}", PROJECTS_ROOT=str(root),
+               XDG_RUNTIME_DIR=str(runtime), MOCK_LOG=str(log))
 
     def run(name, cwd, *args):
         return subprocess.run([str(repo / "launchers" / name), *args], cwd=cwd,
@@ -89,6 +106,52 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
                           capture_output=True, check=False, stdin=subprocess.DEVNULL).returncode != 0
     if not (os.path.exists("/dev/kvm") and os.access("/dev/kvm", os.R_OK | os.W_OK)):
         assert vm_mount(project, {"AGENT_SAFE_KVM": "1"})[0].returncode != 0
+
+    # Network: dedicated bridge, LAN filter applied in dockerd's namespace, swap capped.
+    def launch(cwd, extra=None, name="claude-safe"):
+        return subprocess.run([str(repo / "launchers" / name)], cwd=cwd, env=dict(env, **(extra or {})),
+                              text=True, capture_output=True, check=False, stdin=subprocess.DEVNULL)
+    result = launch(project)
+    lines = result.stdout.splitlines()
+    assert result.returncode == 0, result.stderr
+    assert lines[lines.index("--network") + 1] == "agent-safe"
+    assert lines[lines.index("--memory-swap") + 1] == "4g"
+    fw = Path(str(log) + ".ns").read_text()
+    for value in ("-U\n", "-n\n", "-t\n4242\n", "172.30.0.0/16", "192.168.0.0/16", "10.0.0.0/8",
+                  "100.64.0.0/10", "169.254.0.0/16", "DOCKER-USER", "INPUT", "REJECT"):
+        assert value in fw, ("firewall", value)
+    assert "--publish" not in lines, "no ports by default"
+    for extra in ({"MOCK_NSENTER_RC": "1"}, {"XDG_RUNTIME_DIR": str(base / "missing")},
+                  {"MOCK_NET": "true 172.30.0.0/16 fd00::/64 "}, {"MOCK_NET": "false 172.30.0.0/16 172.31.0.0/16 "},
+                  {"MOCK_NET": "false "}, {"MOCK_NET": "false not-a-subnet "}):
+        assert launch(project, extra).returncode != 0, ("must fail closed", extra)
+    result = launch(project, {"AGENT_SAFE_PORTS": "8000,5173"})
+    assert result.returncode == 0 and "127.0.0.1:8000:8000" in result.stdout and "127.0.0.1:5173:5173" in result.stdout
+    for bad in ("80;id", "70000", "0", "8000,", "-p"):
+        assert launch(project, {"AGENT_SAFE_PORTS": bad}).returncode != 0, ("ports", bad)
+    # Secrets: covered by /dev/null or a read-only tmpfs; examples and dependencies untouched.
+    demo = root / "secrets-demo"
+    for rel in (".env", ".env.local", ".env.example", "keys/server.pem", "ssh/id_ed25519", "ssh/id_ed25519.pub",
+                "node_modules/pkg/.env", "private/notes.txt", "src/app.py", "auth.json"):
+        (demo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (demo / rel).write_text("x")
+    (demo / "linked").symlink_to(outside, target_is_directory=True)
+    (demo / ".agent-safe-hide").write_text("private/   # my notes\n\n../outside\nlinked\nmissing.txt\nsrc/app.py\n.env\n")
+    result = launch(demo)
+    assert result.returncode == 0, result.stderr
+    out = result.stdout
+    for rel in (".env", ".env.local", "keys/server.pem", "ssh/id_ed25519", "auth.json", "src/app.py"):
+        assert f"type=bind,source=/dev/null,target=/workspace/{rel},readonly" in out, ("hidden", rel)
+    assert out.count("target=/workspace/.env,") == 1, "no duplicate mask"
+    assert "/workspace/private:ro,size=4k" in out
+    for rel in (".env.example", "id_ed25519.pub", "node_modules", "linked", "outside", "missing.txt"):
+        assert f"/workspace/{rel}" not in out and f"/{rel}," not in out, ("not hidden", rel)
+    result = launch(demo, {"AGENT_SAFE_SHOW": ".env:keys/server.pem"})
+    assert "target=/workspace/.env," not in result.stdout and "target=/workspace/keys/server.pem," not in result.stdout
+    assert "target=/workspace/.env.local," in result.stdout
+    (demo / "a,b.key").write_text("x")
+    assert launch(demo).returncode != 0, "comma in hidden name must refuse"
+    assert launch(demo, {"AGENT_SAFE_SHOW": "a,b.key"}).returncode == 0
     # Installed copies (as made by `install`) must keep working under each name.
     bindir = base / "bin"
     bindir.mkdir()

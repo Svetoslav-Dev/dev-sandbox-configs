@@ -9,14 +9,17 @@ This repository contains **configuration examples**, not a guarantee of safe con
 - No host Docker socket mounted into an AI coding agent's container.
 - Dropped Linux capabilities and `no-new-privileges`.
 - Read-only image filesystem with intentional writable mounts and temporary filesystems.
-- Memory and process limits.
+- Memory and process limits; swap capped at the memory limit.
+- A dedicated `agent-safe` Docker network (no traffic between containers). On every launch, iptables rules inside rootless Docker's network namespace reject traffic from it to private (RFC 1918), CGNAT/Tailscale, link-local (including cloud metadata), loopback, benchmark, reserved and multicast ranges, and to Docker's own namespace. The launch refuses to start if the rules cannot be applied or the network has IPv6 enabled.
+- Common secret files in the project (`.env*` except examples, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.kdbx`, SSH private keys, `auth.json`, `credentials.json`, `.netrc`, `.pgpass`, Terraform state and variables) are covered by `/dev/null`. Folders listed in `.agent-safe-hide` get an empty read-only tmpfs. `node_modules`, `vendor`, `.git` and `target` are not scanned. `AGENT_SAFE_SHOW` (set by you, not the project) exposes listed paths for one launch. A project file can only add hides, never remove them, because the agent can write to the project.
 - Optional VM mode runs QEMU inside the same container. It adds a per-project disk volume at `/vm` and higher limits. `/dev/kvm` is passed only with a second opt-in (`AGENT_SAFE_KVM=1`) and exposes the host kernel's KVM interface to the agent. Agents never get the Docker socket or libvirt.
 
 ## Trust boundaries to check
 
 - Source code, dependency install scripts and build tools can execute inside the sandbox.
 - A mounted project directory is readable and often writable by the agent.
-- Internet-enabled agents can transmit content from mounted files to their service provider.
+- Internet-enabled agents can transmit content from mounted files to their service provider or any other internet host. The LAN filter does not limit which internet hosts are reachable.
+- Secret hiding is pattern-based. Secrets in other files, Git history, or files the agent creates are not hidden. Prefer keeping production secrets out of development projects entirely.
 - Host networking and access to loopback services are separate risks from filesystem mounts.
 - Sharing one persistent authentication volume across projects means credentials and settings in that volume are accessible to each of those containers.
 - A separate Linux user and separate rootless Docker daemon can improve host-side isolation, but require separate configuration and testing.
