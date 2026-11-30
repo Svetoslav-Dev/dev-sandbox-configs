@@ -4,7 +4,7 @@ Run AI coding agents (**Claude Code**, **ChatGPT's Codex CLI**, and a **local mo
 
 Targets Debian, Ubuntu and Linux Mint, plus Windows 11 through WSL2. The repository contains only Dockerfiles, launcher scripts and documentation: no credentials, volumes or project data.
 
-> **Status:** the launchers are checked by an automated test suite that simulates Docker (`python3 scripts/test-launchers.py`). Building the images and running them on a real rootless Docker host, including the GPU and SSH parts, still needs the [validation checklist](docs/validation.md). Treat this as a reviewed configuration, not a guarantee.
+> **Status:** the launchers are checked by an automated test suite that simulates Docker (`python3 scripts/test-launchers.py`). Building the images and running them on a real rootless Docker host, including the GPU parts, still needs the [validation checklist](docs/validation.md). Treat this as a reviewed configuration, not a guarantee.
 
 ## The agents
 
@@ -34,7 +34,7 @@ chatgpt-safe login               # ChatGPT: device-code sign-in, once
 chatgpt-safe
 ```
 
-Run the launchers from a folder **inside** `~/Desktop/Projects` (or set `PROJECTS_ROOT`). They refuse to start anywhere else. For the local GPU agent, follow the [Debian setup guide for ollama-safe](docs/ollama-setup-debian.md).
+Run the launchers from a folder **inside** `~/Desktop/Projects` (or set `PROJECTS_ROOT`). They refuse to start anywhere else. For the local GPU agent, follow the [ollama-safe guide](docs/ollama.md).
 
 ## How the agents are isolated from your machine
 
@@ -192,21 +192,7 @@ When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous c
                                                          └──────────────────────────────┘
 ```
 
-- **Set it up:** the [Debian setup guide](docs/ollama-setup-debian.md), with `scripts/ollama-safe-check` to see what is still missing.
-- **How it works:** the [ollama-safe guide](docs/ollama.md) covers model choice, the allowlist and settings.
-
-## Using the agents from another PC over SSH
-
-A second computer can start agents on this machine through a **restricted SSH key**. That key can only run the agent launchers in a named project and manage the model server: no shell, no file access, no port forwarding into your LAN.
-
-```
- other PC                                     this machine
- remote-agent host ollama-safe myapp ──ssh──► agent-ssh-gate ──► cd Projects/myapp ──► ollama-safe
-                                              (forced command)     (sandboxed as usual)
-              ✗ shell   ✗ scp/sftp   ✗ -L/-R/-D tunnels   ✗ unhide secrets / KVM
-```
-
-See [remote access over SSH](docs/remote-ssh.md).
+The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, model choice, the allowlist and settings. `scripts/ollama-safe-check` shows what is still missing.
 
 ## Documentation
 
@@ -217,9 +203,7 @@ See [remote access over SSH](docs/remote-ssh.md).
 | [Authentication](docs/authentication.md) | How logins persist in Docker volumes, and the sharing trade-off |
 | [Security](docs/security.md) | Intended controls and trust boundaries |
 | [VM mode](docs/vm.md) | QEMU, `vmctl`, disk space, KVM |
-| [ollama-safe](docs/ollama.md) | Local agent, model server, allowlist proxy, model choice |
-| [ollama-safe on Debian](docs/ollama-setup-debian.md) | Step-by-step setup for the local agent |
-| [Remote SSH access](docs/remote-ssh.md) | Restricted key, gate script, client script |
+| [ollama-safe](docs/ollama.md) | Local agent: Debian setup, model server, allowlist proxy, model choice |
 | [Validation](docs/validation.md) | Checklist for testing on a real host |
 | [Troubleshooting](docs/troubleshooting.md) | Known errors and safe diagnostics |
 
