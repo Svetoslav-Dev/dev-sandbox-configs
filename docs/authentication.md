@@ -2,7 +2,7 @@
 
 ## Bash aliases do not preserve authentication
 
-A line such as `alias codex-safe="$HOME/.local/bin/chatgpt-safe"` is only a shortcut to a script. **Login persistence comes from Docker named volumes**, which survive container removal and restarts.
+A line such as `alias chatgpt-safe="$HOME/.local/bin/chatgpt-safe"` is only a shortcut to a script. **Login persistence comes from Docker named volumes**, which survive container removal and restarts.
 
 The repository should contain **only scripts that configure volumes**, not the volumes themselves, token files, `auth.json`, browser cookies, or sign-in codes.
 
@@ -11,7 +11,7 @@ The repository should contain **only scripts that configure volumes**, not the v
 For the shared-login design used by the current `chatgpt-safe` launcher, use the same volume in every session:
 
 ```bash
-VOLUME='codex-safe-shared-home'
+VOLUME='chatgpt-safe-shared-home'
 docker volume create "$VOLUME" >/dev/null
 ```
 
@@ -42,9 +42,11 @@ cd ~/Desktop/Projects/project-b
 chatgpt-safe         # Reuses the same named-volume login
 ```
 
+**Upgrading from the older `codex-safe-*` names:** the image is now `chatgpt-safe-dev` and the home volume `chatgpt-safe-shared-home`. Docker cannot rename volumes, so the first launch creates an empty volume and you sign in once with `chatgpt-safe login`. The old `codex-safe-shared-home` volume is left untouched; remove it yourself with `docker volume rm codex-safe-shared-home` only once the new login works and you no longer need it.
+
 If it still prompts, check which volume name and `CODEX_HOME` each launch uses. If sign-in expires, the user logs out, or the server revokes credentials, a new login may legitimately be required.
 
-**Security trade-off:** Every Codex session that mounts `codex-safe-shared-home` can access the same Codex configuration and credentials. Separate source-code mounts do not protect that shared data from code executed within a container. For untrusted projects, prefer per-project volumes or separate identities.
+**Security trade-off:** Every Codex session that mounts `chatgpt-safe-shared-home` can access the same Codex configuration and credentials. Separate source-code mounts do not protect that shared data from code executed within a container. For untrusted projects, prefer per-project volumes or separate identities.
 
 ## Claude: persistent settings and sign-in
 
@@ -63,7 +65,7 @@ If Claude's launchers use different volume names, they will not automatically sh
 
 ```bash
 docker volume ls
-docker volume inspect codex-safe-shared-home
+docker volume inspect chatgpt-safe-shared-home
 bash -n ~/.local/bin/chatgpt-safe
 ```
 

@@ -22,7 +22,7 @@ Review the Dockerfiles and launchers first, including image tags, allowed projec
 ```bash
 docker build -t claude-safe-php:2 docker/claude-php
 docker build -t claude-safe-desktop docker/claude-desktop
-docker build -t codex-safe-dev docker/codex-dev
+docker build -t chatgpt-safe-dev docker/chatgpt-dev
 docker image ls
 ```
 
