@@ -50,7 +50,7 @@ If it still prompts, check which volume name and `CODEX_HOME` each launch uses. 
 
 ## Claude: persistent settings and sign-in
 
-The PHP and desktop launchers respectively use `claude-safe-php-home` and `claude-safe-desktop-home`, mounted at `/home/claude`:
+The `claude-safe` launcher uses `claude-safe-php-home`, mounted at `/home/claude`:
 
 ```bash
 --mount "type=volume,src=$VOLUME,dst=/home/claude" \

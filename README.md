@@ -11,11 +11,10 @@ Targets Debian, Ubuntu and Linux Mint, plus Windows 11 through WSL2. The reposit
 | Command | Agent | Toolchain in the image | Login stored in |
 | --- | --- | --- | --- |
 | `claude-safe` | Claude Code | PHP 8.3, Composer, Node.js 22 | `claude-safe-php-home` |
-| `claude-desktop` | Claude Code | Rust, Tauri build deps, Node.js 22 | `claude-safe-desktop-home` |
 | `chatgpt-safe` | OpenAI Codex CLI (ChatGPT sign-in) | Node.js, Git, ripgrep | `chatgpt-safe-shared-home` |
 | `ollama-safe` | [OpenCode](https://opencode.ai) on local models via Ollama | Node.js, Python, Git | `ollama-safe-home` (no account) |
 
-All four commands are the same script (`launchers/agent-safe`); the name it is installed under selects the image and login volume. `ollama-safe` is the fallback for when the cloud services are down. It runs open models on your GPU and keeps your code on your machine.
+All three commands are the same script (`launchers/agent-safe`); the name it is installed under selects the image and login volume. `ollama-safe` is the fallback for when the cloud services are down. It runs open models on your GPU and keeps your code on your machine.
 
 ## Quick start (Claude or ChatGPT)
 
@@ -59,7 +58,7 @@ Every launch puts four layers between the agent and your machine:
 │             └─ rootless dockerd  (user namespace: container root = your user, no host root)  │
 │                   │                                                 │                        │
 │   ┌───────────────┴─────────────────────────────────────────────────┼─────────────────────┐  │
-│   │ container: claude-safe / claude-desktop / chatgpt-safe          │                     │  │
+│   │ container: claude-safe / chatgpt-safe                           │                     │  │
 │   │                                                                 ▼                     │  │
 │   │   /workspace  ◄── project-a (read/write, secrets shown as empty files)                │  │
 │   │   /home/…     ◄── named volume: login + settings for this launcher only               │  │
@@ -97,7 +96,6 @@ Every launch puts four layers between the agent and your machine:
                      ▼
    installed name selects the image and home volume ── unknown name ───► refuse
      claude-safe    → claude-safe-php:2    + claude-safe-php-home
-     claude-desktop → claude-safe-desktop  + claude-safe-desktop-home
      chatgpt-safe   → chatgpt-safe-dev     + chatgpt-safe-shared-home
      ollama-safe    → ollama-safe-agent    + ollama-safe-home   (needs `ollama-safe server start`)
                      │
@@ -119,7 +117,6 @@ Every launch puts four layers between the agent and your machine:
 
 ```text
    claude-safe ───► claude-safe-php-home       (Claude login, PHP image)
-   claude-desktop ► claude-safe-desktop-home   (Claude login, Rust image)
    chatgpt-safe ──► chatgpt-safe-shared-home   (ChatGPT/Codex login)
    ollama-safe ───► ollama-safe-home           (settings only; no account)
 

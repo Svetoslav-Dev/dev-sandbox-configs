@@ -47,7 +47,6 @@ esac
     for name, image, volume in (
         ("chatgpt-safe", "chatgpt-safe-dev", "chatgpt-safe-shared-home"),
         ("claude-safe", "claude-safe-php:2", "claude-safe-php-home"),
-        ("claude-desktop", "claude-safe-desktop", "claude-safe-desktop-home"),
     ):
         result = run(name, project)
         assert result.returncode == 0, result.stderr
@@ -63,7 +62,7 @@ esac
     escape = root / "escape"
     escape.symlink_to(outside, target_is_directory=True)
     escaped_env = dict(env, PWD=str(escape))
-    for name in ("chatgpt-safe", "claude-safe", "claude-desktop"):
+    for name in ("chatgpt-safe", "claude-safe"):
         result = subprocess.run([str(repo / "launchers" / name)], cwd=outside,
                                 env=escaped_env, text=True, capture_output=True, check=False)
         assert result.returncode != 0, f"{name} accepted a symlink outside the root"
@@ -81,7 +80,6 @@ esac
     for name, vm_image in (
         ("chatgpt-safe", "chatgpt-safe-dev-vm"),
         ("claude-safe", "claude-safe-php-vm:2"),
-        ("claude-desktop", "claude-safe-desktop-vm"),
     ):
         result = subprocess.run([str(repo / "launchers" / name)], cwd=project, env=vm_env,
                                 text=True, capture_output=True, check=False, stdin=subprocess.DEVNULL)
@@ -161,7 +159,7 @@ esac
     # Installed copies (as made by `install`) must keep working under each name.
     bindir = base / "bin"
     bindir.mkdir()
-    for name in ("chatgpt-safe", "claude-safe", "claude-desktop"):
+    for name in ("chatgpt-safe", "claude-safe"):
         copy = bindir / name
         copy.write_bytes((repo / "launchers" / name).read_bytes())
         copy.chmod(0o700)

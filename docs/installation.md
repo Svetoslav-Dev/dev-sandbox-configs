@@ -21,7 +21,6 @@ Review the Dockerfiles and launchers first, including image tags, allowed projec
 
 ```bash
 docker build -t claude-safe-php:2 docker/claude-php
-docker build -t claude-safe-desktop docker/claude-desktop
 docker build -t chatgpt-safe-dev docker/chatgpt-dev
 docker image ls
 ```
@@ -39,7 +38,7 @@ mkdir -p "$HOME/.local/bin"
 install -m 700 launchers/chatgpt-safe "$HOME/.local/bin/chatgpt-safe"
 ```
 
-This overwrites an existing launcher with the same name, so preserve it first if needed. The three launcher names are symlinks to one shared script, `launchers/agent-safe`; `install` copies the script's contents, and the installed name selects the image and home volume. Keep the names `chatgpt-safe`, `claude-safe`, `claude-desktop` and `ollama-safe`. If desired, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`, then run `source ~/.bashrc` or open a new terminal. Start the launcher from a project subdirectory permitted by its actual rules. Check its supported login and status commands before using them.
+This overwrites an existing launcher with the same name, so preserve it first if needed. The three launcher names are symlinks to one shared script, `launchers/agent-safe`; `install` copies the script's contents, and the installed name selects the image and home volume. Keep the names `chatgpt-safe`, `claude-safe` and `ollama-safe`. If desired, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`, then run `source ~/.bashrc` or open a new terminal. Start the launcher from a project subdirectory permitted by its actual rules. Check its supported login and status commands before using them.
 
 A persistent login needs a writable, consistently mounted named volume; an alias does not save login. A shared authentication volume lets containers for all projects using it read those credentials. Separate volumes offer more separation and require separate sign-ins. Sessions can expire. See [authentication](authentication.md), [security](security.md), and [troubleshooting](troubleshooting.md).
 
@@ -55,6 +54,6 @@ chatgpt-safe status
 chatgpt-safe
 ```
 
-Install `launchers/claude-safe` and `launchers/claude-desktop` in the same way for the PHP and desktop images. Run those commands from the selected project directory and follow Claude's sign-in prompts. Their separate home volumes are shared across projects using each launcher. The containers run as root within rootless Docker to map workspace access to the launching host user; rootless mode is still required. They have internet access. The Claude images include Node.js 22 LTS and disable Claude Code's auto-updater, because the container filesystem is read-only: rebuild an image to update Claude Code. In the desktop image, Rust toolchains, targets and components must also be added in the Dockerfile; see [troubleshooting](troubleshooting.md). Images use mutable upstream tags and package versions, so builds are not fully reproducible. Dockerfile builds and launcher runtime behavior must be verified on your system.
+Install `launchers/claude-safe` in the same way for the PHP image. Run those commands from the selected project directory and follow Claude's sign-in prompts. Its home volume is shared across projects using that launcher. The containers run as root within rootless Docker to map workspace access to the launching host user; rootless mode is still required. They have internet access. The Claude image includes Node.js 22 LTS and disable Claude Code's auto-updater, because the container filesystem is read-only: rebuild the image to update Claude Code. Images use mutable upstream tags and package versions, so builds are not fully reproducible. Dockerfile builds and launcher runtime behavior must be verified on your system.
 
 After installation, follow the [real-host validation checklist](validation.md) to test images, launchers and sign-in.
