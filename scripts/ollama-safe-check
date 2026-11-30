@@ -14,15 +14,15 @@ echo "System"
 if [[ -r /etc/os-release ]]; then
   # shellcheck disable=SC1091
   . /etc/os-release
-  [[ "${ID:-}" == debian ]] && pass "Debian ${VERSION_ID:-?} (${VERSION_CODENAME:-?})" || note "Not Debian (${PRETTY_NAME:-unknown}); the guide targets Debian"
+  if [[ "${ID:-}" == debian ]]; then pass "Debian ${VERSION_ID:-?} (${VERSION_CODENAME:-?})"; else note "Not Debian (${PRETTY_NAME:-unknown}); the guide targets Debian"; fi
 fi
 mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
 mem_gb=$(( mem_kb / 1024 / 1024 ))
-(( mem_gb >= 30 )) && pass "RAM: ${mem_gb} GB" || note "RAM: ${mem_gb} GB; the default model wants ~32 GB (or set OLLAMA_SAFE_MODEL=devstral-small-2:24b)"
+if (( mem_gb >= 30 )); then pass "RAM: ${mem_gb} GB"; else note "RAM: ${mem_gb} GB; the default model wants ~32 GB (or set OLLAMA_SAFE_MODEL=devstral-small-2:24b)"; fi
 for tool in nsenter iptables realpath sha256sum git; do
-  have "$tool" && pass "$tool found" || bad "$tool missing (docs/ollama.md, setup step 1)"
+  if have "$tool"; then pass "$tool found"; else bad "$tool missing (docs/ollama.md, setup step 1)"; fi
 done
-have setfacl && pass "setfacl found (for the GPU udev rule)" || note "setfacl missing: sudo apt install acl (needed for the GPU udev rule)"
+if have setfacl; then pass "setfacl found (for the GPU udev rule)"; else note "setfacl missing: sudo apt install acl (needed for the GPU udev rule)"; fi
 
 echo "Rootless Docker"
 if ! have docker; then
@@ -40,20 +40,25 @@ else
     bad "Docker Engine '${version:-unknown}' (26 or newer required)"
   fi
   pid_file=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.pid
-  [[ -r "$pid_file" ]] && pass "dockerd PID file $pid_file" || bad "no $pid_file (the LAN filter needs it)"
+  if [[ -r "$pid_file" ]]; then pass "dockerd PID file $pid_file"; else bad "no $pid_file (the LAN filter needs it)"; fi
   if have loginctl; then
-    [[ "$(loginctl show-user "$(id -un)" -P Linger 2>/dev/null)" == yes ]] \
-      && pass "lingering enabled (Docker keeps running without a login)" \
-      || note "lingering off: Docker stops when you log out (sudo loginctl enable-linger $(id -un))"
+    if [[ "$(loginctl show-user "$(id -un)" -P Linger 2>/dev/null)" == yes ]]; then
+      pass "lingering enabled (Docker keeps running without a login)"
+    else
+      note "lingering off: Docker stops when you log out (sudo loginctl enable-linger $(id -un))"
+    fi
   fi
   root_dir=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)
   if [[ -n "$root_dir" && -d "$root_dir" ]]; then
     free_gb=$(df -BG --output=avail "$root_dir" 2>/dev/null | tail -n1 | tr -dc 0-9)
-    (( ${free_gb:-0} >= 60 )) && pass "free space for images and models: ${free_gb} GB" \
-      || note "free space under $root_dir: ${free_gb:-?} GB (images + default model need ~40 GB)"
+    if (( ${free_gb:-0} >= 60 )); then
+      pass "free space for images and models: ${free_gb} GB"
+    else
+      note "free space under $root_dir: ${free_gb:-?} GB (images + default model need ~40 GB)"
+    fi
   fi
   for image in ollama-safe-server agent-safe-proxy ollama-safe-agent; do
-    docker image inspect "$image" >/dev/null 2>&1 && pass "image $image built" || bad "image $image missing (docs/ollama.md, setup step 5)"
+    if docker image inspect "$image" >/dev/null 2>&1; then pass "image $image built"; else bad "image $image missing (docs/ollama.md, setup step 5)"; fi
   done
 fi
 
@@ -77,9 +82,9 @@ fi
 
 echo "Launcher"
 bin=${AGENT_SAFE_BIN:-"$HOME/.local/bin"}
-[[ -x "$bin/ollama-safe" ]] && pass "$bin/ollama-safe installed" || bad "$bin/ollama-safe not installed (docs/ollama.md, setup step 6)"
+if [[ -x "$bin/ollama-safe" ]]; then pass "$bin/ollama-safe installed"; else bad "$bin/ollama-safe not installed (docs/ollama.md, setup step 6)"; fi
 projects=${PROJECTS_ROOT:-"$HOME/Desktop/Projects"}
-[[ -d "$projects" ]] && pass "projects root $projects exists" || note "projects root $projects missing (mkdir -p it, or set PROJECTS_ROOT)"
+if [[ -d "$projects" ]]; then pass "projects root $projects exists"; else note "projects root $projects missing (mkdir -p it, or set PROJECTS_ROOT)"; fi
 
 echo
 echo "Result: $ok ok, $warn warnings, $fail failures. See docs/ollama.md (Setup on Debian)."

@@ -120,12 +120,12 @@ cmd_boot() {
   local qemu args=()
   case "$arch" in
     x86_64)
-      qemu=qemu-system-x86_64
+      qemu="qemu-system-x86_64"
       args+=(-machine q35)
       [[ $uefi == 1 ]] && args+=(-bios /usr/share/ovmf/OVMF.fd)
       ;;
     aarch64)
-      qemu=qemu-system-aarch64
+      qemu="qemu-system-aarch64"
       args+=(-machine virt)
       [[ -n "$kernel" ]] || args+=(-bios /usr/share/qemu-efi-aarch64/QEMU_EFI.fd)
       ;;
@@ -141,7 +141,7 @@ cmd_boot() {
     [[ "$arch" == aarch64 ]] && args+=(-cpu cortex-a72)
   fi
 
-  args+=(-m "$mem" -smp "$cpus" -nographic -nic user,model=virtio-net-pci)
+  args+=(-m "$mem" -smp "$cpus" -nographic -nic "user,model=virtio-net-pci")
   args+=(-drive "file=$disk,format=$format,media=$media,if=$([[ $media == cdrom ]] && echo ide || echo virtio)")
   [[ -n "$iso" ]] && args+=(-drive "file=$iso,format=raw,media=cdrom,if=ide" -boot order=dc)
   [[ -n "$kernel" ]] && args+=(-kernel "$kernel")
