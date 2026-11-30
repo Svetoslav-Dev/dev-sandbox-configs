@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Client for the other PC: asks the agent host (via its restricted SSH key and
+# scripts/agent-ssh-gate) to run an agent in one of its projects.
+#
+#   remote-agent HOST projects
+#   remote-agent HOST [--tmux] [--vm] [--model=NAME] AGENT PROJECT [ARGS...]
+#   remote-agent HOST ollama-safe server status
+#
+# Examples:
+#   remote-agent agent-host ollama-safe myapp                         # interactive session
+#   remote-agent agent-host --tmux ollama-safe myapp                  # survives disconnects
+#   remote-agent agent-host ollama-safe myapp exec "fix the failing tests"
+#   remote-agent agent-host claude-safe myapp -p "summarise the open TODOs"
+# HOST is an ssh destination, ideally a Host entry in ~/.ssh/config that uses
+# the restricted key (see docs/remote-ssh.md).
+set -euo pipefail
+
+if (( $# < 2 )); then
+  sed -n '2,15p' "$0" >&2
+  exit 2
+fi
+host=$1
+shift
+# Quote every argument POSIX-style; the gate splits them again without a shell.
+request=""
+for arg in "$@"; do
+  request+="'${arg//\'/\'\\\'\'}' "
+done
+tty=(-T)
+if [[ -t 0 && -t 1 ]]; then tty=(-t); fi
+exec ssh "${tty[@]}" -- "$host" "$request"

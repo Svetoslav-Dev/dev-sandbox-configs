@@ -6,7 +6,7 @@ If `.ai-handoff.md` exists, read it for the latest local progress and outstandin
 
 ## Purpose
 
-This repository documents and versions **development containers and restricted launchers for AI coding agents**, including Claude Code and OpenAI Codex. The host is primarily Debian Linux; Windows 11 users should follow the WSL2 guidance. The Docker images provide tools; the launchers enforce the intended project-scoped runtime policy.
+This repository documents and versions **development containers and restricted launchers for AI coding agents**, including Claude Code, OpenAI Codex, and a local Ollama-backed agent (`ollama-safe`). The host is primarily Debian Linux; Windows 11 users should follow the WSL2 guidance. The Docker images provide tools; the launchers enforce the intended project-scoped runtime policy.
 
 This is a **configuration repository**, not a place to store AI account credentials, private workspaces, or live Docker volumes.
 
@@ -20,13 +20,16 @@ Include practical, copyable examples when they help explain installation, launch
 - `docker/claude-desktop/Dockerfile`: Rust / Tauri toolchain (locally built as `claude-safe-desktop`).
 - `docker/chatgpt-dev/Dockerfile`: Codex development toolchain (locally built as `chatgpt-safe-dev`).
 - `docker/vm-tools/Dockerfile` and `vmctl`: optional QEMU/OS-build layer built on top of each agent image (`<image>-vm`), used only when a launcher runs with `AGENT_SAFE_VM=1`.
-- `docker/ollama/Dockerfile`: optional CPU-only Ollama server (locally built as `ollama-safe:local`), driven by `scripts/ollama-safe`.
-- `launchers/agent-safe`: the shared launcher script. `chatgpt-safe`, `claude-safe` and `claude-desktop` are symlinks to it; the invoked name selects image, home and volume. Install copies under those names in `~/.local/bin/`.
+- `docker/ollama/Dockerfile`: Ollama model server (ROCm by default; built as `ollama-safe-server`), managed by `ollama-safe server ...`. Only this container receives GPU devices.
+- `docker/ollama-agent/`: `ollama-safe-agent` image, the Codex CLI from `chatgpt-safe-dev` wired to the local server via `codex-local`.
+- `scripts/agent-ssh-gate` and `scripts/remote-agent`: restricted-key SSH access from another PC (forced command on the host, client wrapper).
+- `launchers/agent-safe`: the shared launcher script. `chatgpt-safe`, `claude-safe`, `claude-desktop` and `ollama-safe` are symlinks to it; the invoked name selects image, home and volume. Install copies under those names in `~/.local/bin/`.
 - `scripts/test-launchers.py`: launcher checks against a simulated Docker command.
 - `docs/installation.md`: Debian setup, image builds, Bash aliases, and launch instructions.
 - `docs/validation.md`: real-host validation checklist.
 - `docs/vm.md`: VM mode (QEMU inside the sandbox, `/vm` disk volume, opt-in `/dev/kvm`).
-- `docs/ollama.md`: optional Ollama image and model guide.
+- `docs/ollama.md`: ollama-safe agent, GPU model server, model choice.
+- `docs/remote-ssh.md`: restricted SSH access from another PC.
 - `docs/windows.md`: Windows 11 + WSL2 setup, path considerations, and shell commands.
 - `docs/authentication.md`: persistent sign-in, Docker named volumes, and auth troubleshooting.
 - `docs/security.md`: trust boundaries and hardening rules.
@@ -38,7 +41,7 @@ Include practical, copyable examples when they help explain installation, launch
 
 1. **Inspect first.** Read the exact scripts and Dockerfiles before proposing changes; do not assume a launcher matches a previous version.
 2. **Never inspect, print, copy, commit, or archive credentials.** This includes Codex/Claude auth files, Docker volume contents, API keys, `.env` files, SSH keys, account tokens, chat history, or private project data.
-3. **Do not weaken isolation without explicit human approval.** Do not add `--privileged`, `--network host`, Docker socket mounts, host home mounts, `sudo` privileges, or unrestricted bind mounts. Existing `claude-ollama` host networking, if present, requires a separate risk review. Device passthrough stays opt-in: `/dev/kvm` only with `AGENT_SAFE_VM=1 AGENT_SAFE_KVM=1`; never add other devices, loop/NBD access or `CAP_SYS_ADMIN` for VM work.
+3. **Do not weaken isolation without explicit human approval.** Do not add `--privileged`, `--network host`, Docker socket mounts, host home mounts, `sudo` privileges, or unrestricted bind mounts. Existing `claude-ollama` host networking, if present, requires a separate risk review. GPU devices (`/dev/kfd`, `/dev/dri`) go only to the `ollama-server` container, never to an agent; the model server publishes no ports and is reachable only on the internal `agent-ollama` network. The SSH gate must never accept options that weaken protections (`AGENT_SAFE_SHOW`, `AGENT_SAFE_KVM`, arbitrary commands). Device passthrough stays opt-in: `/dev/kvm` only with `AGENT_SAFE_VM=1 AGENT_SAFE_KVM=1`; never add other devices, loop/NBD access or `CAP_SYS_ADMIN` for VM work.
 4. **Keep the project boundary.** Resolve the selected host path before mounting it. Only allow a subdirectory of the configured projects root, not the projects root itself. Prefer a single bind mount at `/workspace`; set `--workdir /workspace` to match.
 5. **Preserve rootless Docker checks** on Linux launchers. Never remove or bypass the check just to make Docker Desktop work on Windows; document the difference instead.
 6. **Preserve container limits:** dropped capabilities, `no-new-privileges`, read-only root filesystem, temporary writable directories where needed, memory/process limits, the `agent-safe` network with its fail-closed LAN filter, and secret-file hiding. Never let a file inside the project disable a hide or the filter.

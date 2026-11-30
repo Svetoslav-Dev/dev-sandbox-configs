@@ -1,14 +1,15 @@
 # Dev Sandbox Configs
 
-A collection of reproducible **rootless Docker** development environments and launcher scripts for AI coding agents on Debian, Ubuntu, Linux Mint, and Windows through WSL2, including Claude Code and ChatGPT's coding agent (OpenAI Codex CLI).
+A collection of reproducible **rootless Docker** development environments and launcher scripts for AI coding agents on Debian, Ubuntu, Linux Mint, and Windows through WSL2, including Claude Code, ChatGPT's coding agent (OpenAI Codex CLI), and a local fallback agent that runs open models on your own GPU through Ollama.
 
-The repository includes Dockerfiles for ChatGPT/Codex, Claude PHP/Laravel, and Claude Rust/Tauri, plus rootless Docker launchers. Review them before use. No credentials or Docker volumes are included.
+The repository includes Dockerfiles for ChatGPT/Codex, Claude PHP/Laravel, Claude Rust/Tauri, and the local Ollama agent and model server, plus rootless Docker launchers. Review them before use. No credentials or Docker volumes are included.
 
 | Launcher | Image | Agent | Home volume (login) |
 | --- | --- | --- | --- |
 | `chatgpt-safe` | `chatgpt-safe-dev` | OpenAI Codex CLI (ChatGPT sign-in) | `chatgpt-safe-shared-home` |
 | `claude-safe` | `claude-safe-php:2` | Claude Code + PHP/Laravel | `claude-safe-php-home` |
 | `claude-desktop` | `claude-safe-desktop` | Claude Code + Rust/Tauri | `claude-safe-desktop-home` |
+| `ollama-safe` | `ollama-safe-agent` | Codex CLI on local models via `ollama-safe server` (GPU) | `ollama-safe-agent-home` (no login) |
 
 The PHP image includes PHP, Composer, Node.js 22 and common database extensions. The desktop image includes Rust, Node.js 22 and Linux Tauri build dependencies. The ChatGPT image includes Node.js, Git and ripgrep. The launchers share one script (`launchers/agent-safe`); the name it is installed under selects the image. Package versions and upstream image tags can change on rebuild; review updates before rebuilding.
 
@@ -37,7 +38,7 @@ Each launch puts three layers between the agent and your machine:
 │             └─ rootless dockerd  (user namespace: container root = your user, no host root)  │
 │                   │                                                 │                        │
 │   ┌───────────────┴─────────────────────────────────────────────────┼─────────────────────┐  │
-│   │ container: claude-safe / claude-desktop / chatgpt-safe          │                     │  │
+│   │ container: claude-safe / claude-desktop / chatgpt-safe / ollama │                     │  │
 │   │                                                                 ▼                     │  │
 │   │   /workspace  ◄── project-a (read/write, secrets shown as empty files)                │  │
 │   │                                                 agent: claude  or  codex (ChatGPT)    │  │
@@ -139,6 +140,37 @@ Set `AGENT_SAFE_VM=1` to give the agent QEMU inside its container, a large persi
 
 See the [VM mode guide](docs/vm.md) for building the VM images, disk space, KVM under rootless Docker, and working with disk images without `mount`.
 
+## ollama-safe: local fallback agent on your GPU
+
+When Anthropic or OpenAI is unavailable, `ollama-safe` gives you a coding agent backed by models running on your own GPU (for example a 16 GB AMD card through ROCm). It works like the other launchers and needs no account. The model server runs in its own container, which is the only one that gets the GPU. The server is reachable only over an internal Docker network that `ollama-safe` agents join; it opens no ports on your machine.
+
+```
+ ollama-safe server start                      cd ~/Desktop/Projects/myapp && ollama-safe
+          │                                                    │
+          ▼                                                    ▼
+ ┌ ollama-server ─────────────┐  agent-ollama (internal) ┌ ollama-safe agent ───────────┐
+ │ Ollama + ROCm, GPU devices │◄─────────────────────────│ Codex CLI, /workspace only   │
+ │ models volume              │  no internet, no LAN     │ no GPU, no login             │
+ └────────────┬───────────────┘                          └──────────────┬───────────────┘
+              ▼ model downloads                                         ▼ packages, git
+        internet ✓  LAN ✗                                         internet ✓  LAN ✗
+```
+
+See the [ollama-safe guide](docs/ollama.md) for GPU setup, model choice and settings.
+
+## Using the agents from another PC over SSH
+
+A second computer can start agents on this machine through a **restricted SSH key**. That key can only run the agent launchers in a named project and manage the model server: no shell, no file access, no port forwarding into your LAN.
+
+```
+ other PC                                     this machine
+ remote-agent host ollama-safe myapp ──ssh──► agent-ssh-gate ──► cd Projects/myapp ──► ollama-safe
+                                              (forced command)     (sandboxed as usual)
+              ✗ shell   ✗ scp/sftp   ✗ -L/-R/-D tunnels   ✗ unhide secrets / KVM
+```
+
+See [remote access over SSH](docs/remote-ssh.md).
+
 ## Before committing or uploading to GitHub
 
 1. Review every file for secrets, personal tokens, internal service addresses and other private data.
@@ -147,6 +179,4 @@ See the [VM mode guide](docs/vm.md) for building the VM images, disk space, KVM 
 4. Keep the GitHub repository private initially, until you've completed a security review.
 5. Don't assume these launchers provide a complete security boundary; assess network access, user namespaces, mounts and writable credential storage as part of your threat model.
 
-See [Linux installation](docs/installation.md), [Windows WSL2 setup](docs/windows.md), [authentication](docs/authentication.md), [security](docs/security.md), [VM mode](docs/vm.md) and [troubleshooting](docs/troubleshooting.md).
-
-For an optional local model server, see the [Ollama image and model guide](docs/ollama.md).
+See [Linux installation](docs/installation.md), [Windows WSL2 setup](docs/windows.md), [authentication](docs/authentication.md), [security](docs/security.md), [VM mode](docs/vm.md), [ollama-safe](docs/ollama.md), [remote SSH access](docs/remote-ssh.md) and [troubleshooting](docs/troubleshooting.md).
