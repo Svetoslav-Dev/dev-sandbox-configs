@@ -18,7 +18,7 @@ All three commands are one script, `launchers/agent-safe`, installed under each 
 
 ## Quick start (Claude or ChatGPT)
 
-Requires rootless Docker; see the [Linux installation guide](docs/installation.md) or the [Windows WSL2 guide](docs/windows.md).
+Requires rootless Docker; see the [Linux guide](docs/linux.md) or the [Windows WSL2 guide](docs/windows.md).
 
 ```bash
 docker build -t claude-safe docker/claude-safe-agent    # build the images you need
@@ -145,12 +145,13 @@ Every launch puts four layers between the agent and your machine:
 
 ### What this does *not* protect against
 
-- **The project itself:** the agent can read and change everything in the mounted project except the hidden files. Hiding is pattern-based, so secrets in ordinary files or in Git history are not detected.
+- **The project itself:** the agent can read and change everything in the mounted project except the hidden files. Hiding is pattern-based: `.env*` (except examples such as `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.kdbx`, SSH private keys, `auth.json`, `credentials.json`, `.netrc`, `.pgpass` and Terraform state and variables. `node_modules`, `vendor`, `.git` and `target` are not scanned. Secrets in other files, in Git history or in files the agent creates are not hidden, so keep production secrets out of development projects.
+- **Code it runs:** dependency install scripts, build tools and tests run inside the sandbox with the agent's access.
 - **Uploads:** agents with internet access can send project contents out, including `ollama-safe` (whose model runs locally, but which can still reach the internet).
 - **IPv6:** the LAN filter covers IPv4, so the agent network refuses to start if IPv6 is enabled on it.
 - **Container escapes:** a kernel or container-runtime vulnerability could still allow an escape. Rootless mode limits that to your user account.
-
-See [security](docs/security.md) for the full trust model.
+- **KVM in VM mode:** `AGENT_SAFE_KVM=1` gives the agent the host kernel's KVM interface, which is extra kernel attack surface. Use it only when you need fast VMs.
+- **GPU drivers:** the `ollama-safe` model server talks directly to the GPU driver in your kernel. It runs no project code, but a compromised Ollama could attack the driver.
 
 ## VM mode: testing operating systems
 
@@ -197,10 +198,9 @@ The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, mod
 
 | Guide | What it covers |
 | --- | --- |
-| [Linux installation](docs/installation.md) | Rootless Docker on Debian/Ubuntu/Mint, building images, installing launchers and adding them to `PATH` |
+| [Linux](docs/linux.md) | Rootless Docker on Debian/Ubuntu/Mint, building images, installing launchers and adding them to `PATH` |
 | [Windows 11 (WSL2)](docs/windows.md) | Running the Linux launchers inside WSL2 |
 | [Authentication](docs/authentication.md) | How logins persist in Docker volumes, and the sharing trade-off |
-| [Security](docs/security.md) | Intended controls and trust boundaries |
 | [VM mode](docs/vm.md) | QEMU, `vmctl`, disk space, KVM |
 | [ollama-safe](docs/ollama.md) | Local agent: Debian setup, model server, model choice |
 | [Validation](docs/validation.md) | Checklist for testing on a real host |
@@ -209,7 +209,7 @@ The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, mod
 ## Contributing and keeping your copy clean
 
 - **Never commit secrets:** no Docker volumes, `.env` files, Claude/ChatGPT authentication files, SSH keys, private project data or session logs. `.gitignore` covers the common ones; check `git diff --cached` before every commit.
-- **Keep the protections:** changes must keep the controls described in [Security](docs/security.md). Run `python3 scripts/test-launchers.py` before sending them.
+- **Keep the protections:** changes must keep the protections described in [How the agents are isolated](#how-the-agents-are-isolated-from-your-machine). Run `python3 scripts/test-launchers.py` before sending them.
 - **Dockerfile lint:** GitHub Actions checks every Dockerfile with hadolint on each push and pull request (`.github/workflows/lint.yml`).
 - **Mind your commit email:** Git records your address in every commit. Use your GitHub `noreply` address if you don't want it published.
 

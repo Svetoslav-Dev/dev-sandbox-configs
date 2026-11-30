@@ -27,7 +27,7 @@ The launchers share one script, `launchers/agent-safe`, and choose the image fro
 
 ## Claude Code is out of date
 
-The images disable Claude Code's auto-updater because the container filesystem is read-only. Rebuild the image to update (see the [installation guide](installation.md)); your sign-in stays in the home volume.
+The images disable Claude Code's auto-updater because the container filesystem is read-only. Rebuild the image to update (see the [Linux guide](linux.md)); your sign-in stays in the home volume.
 
 ## Network and hidden files
 

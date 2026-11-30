@@ -28,6 +28,6 @@ For a launcher requiring rootless Docker, the options must include `name=rootles
 
 Keep the repository and projects in the WSL Linux filesystem where practical. For example, `~/Desktop/Projects` in WSL is a Linux directory, not the Windows Desktop. Use the projects root configured in the actual launcher and select a project subdirectory within it.
 
-Follow the [Linux guide](installation.md) inside WSL to review the configuration, build images using the tags the launchers expect, install scripts and start a session. Bash aliases belong in WSL's shell configuration, not the PowerShell profile. Persistent login depends on the launcher's named-volume configuration; see [authentication](authentication.md).
+Follow the [Linux guide](linux.md) inside WSL to review the configuration, build images using the tags the launchers expect, install scripts and start a session. Bash aliases belong in WSL's shell configuration, not the PowerShell profile. Persistent login depends on the launcher's named-volume configuration; see [authentication](authentication.md).
 
 Linux containers in WSL build and test Linux applications. They do not by themselves produce or test a native Windows executable or Windows WebView2 behavior. Avoid mounting the Windows user profile, drive root, or Docker socket to work around missing tools.

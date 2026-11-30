@@ -80,7 +80,7 @@ type -a claude-safe chatgpt-safe ollama-safe
 
 Aliases are not needed. After updating the repository (`git pull`), run the `install` commands again so the installed copies match.
 
-A persistent login needs a writable, consistently mounted named volume; an alias does not save login. A shared authentication volume lets containers for all projects using it read those credentials. Separate volumes offer more separation and require separate sign-ins. Sessions can expire. See [authentication](authentication.md), [security](security.md), and [troubleshooting](troubleshooting.md).
+A persistent login needs a writable, consistently mounted named volume; an alias does not save login. A shared authentication volume lets containers for all projects using it read those credentials. Separate volumes offer more separation and require separate sign-ins. Sessions can expire. See [authentication](authentication.md), [troubleshooting](troubleshooting.md) and the README's [security notes](../README.md#what-this-does-not-protect-against).
 
 For Windows, see the [WSL2 guide](windows.md).
 
