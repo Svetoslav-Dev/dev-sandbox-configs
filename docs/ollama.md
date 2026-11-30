@@ -61,7 +61,7 @@ For a machine without an AMD GPU, build with `--build-arg OLLAMA_TAG=latest`. Pi
 ```bash
 ollama-safe server start          # GPU server in the background
 ollama-safe server status         # shows whether Ollama found the GPU (look for "rocm")
-ollama-safe server pull qwen2.5-coder:14b   # the default model; the only time the server goes online
+ollama-safe server pull qwen3.6:35b   # the default coding model (~23 GB); the only time the server goes online
 
 cd ~/Desktop/Projects/myapp
 ollama-safe                                   # interactive coding session
@@ -74,9 +74,9 @@ ollama-safe server list | ps | run MODEL | stop
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `OLLAMA_SAFE_MODEL` | `qwen2.5-coder:14b` | Model the agent uses |
+| `OLLAMA_SAFE_MODEL` | `qwen3.6:35b` | Model the agent uses |
 | `OLLAMA_SAFE_CONTEXT` | `32768` | Context window. Agents need a large one; lower it if the model no longer fits in VRAM |
-| `OLLAMA_SAFE_SERVER_MEMORY` | `16g` | RAM limit for the server container (used for partial CPU offload) |
+| `OLLAMA_SAFE_SERVER_MEMORY` | `24g` | RAM limit for the server container; holds the part of the model that does not fit on the GPU |
 | `OLLAMA_SAFE_GIT_NAME` / `OLLAMA_SAFE_GIT_EMAIL` | your host Git identity | Author of Aider's commits (shown with "(aider)") |
 
 `AGENT_SAFE_PORTS`, `AGENT_SAFE_SHOW`, `AGENT_SAFE_VM` and `AGENT_SAFE_KVM` work as for the other agents. Pull models with `ollama-safe server pull` before a session; the server is offline otherwise.
@@ -85,21 +85,23 @@ ollama-safe server list | ps | run MODEL | stop
 
 Aider edits the files you add to the chat (`/add path`, or list them on the command line) and proposes shell commands, which it runs after you confirm. It runs your tests with `/test` and your linter with `/lint`. It explores the repository less on its own than Claude Code does, so point it at the relevant files. **Aider commits its own edits** to the project's Git repository, one commit per change, with "(aider)" added to the author name. Undo the last one with `/undo` in the session, or with `git revert`/`git reset` afterwards. The commit identity is your host's `git config --global user.name`/`user.email`; set `OLLAMA_SAFE_GIT_NAME` and `OLLAMA_SAFE_GIT_EMAIL` to use another, or it falls back to `ollama-safe <ollama-safe@localhost>`. Aider does **not** commit files that were already modified before it started editing (`--no-dirty-commits`), so a tracked secret file that the launcher hides (shown as empty) is never committed. The container has no Git credentials, so it cannot push; push yourself after reviewing. In `exec` mode it answers every question with yes (`--yes-always`), so run one-shot tasks only in projects where that is acceptable. Type `/help` in a session for the full command list.
 
-## Default model: `qwen2.5-coder:14b`
+## Default model: `qwen3.6:35b` (Qwen3.6-35B-A3B)
 
-The default is chosen to run **entirely on a 16 GB GPU**:
+Chosen in November 2026 from the Hugging Face model cards, as the strongest **coding** model that still runs at a usable speed on a 16 GB GPU:
 
-- **Size:** about 9 GB at 4-bit, leaving room for a 32k-token context. The server stores that context in an 8-bit cache with flash attention (`OLLAMA_KV_CACHE_TYPE=q8_0`, `OLLAMA_FLASH_ATTENTION=1`), which roughly halves its memory use.
-- **Fit with Aider:** a coding model that follows Aider's edit format reliably.
-- **Speed:** nothing spills over to the CPU, so responses stay fast.
+| Model (Ollama tag) | Type | SWE-bench (vendor-reported) | Download | On a 16 GB GPU |
+| --- | --- | --- | --- | --- |
+| **`qwen3.6:35b`** (default) | MoE, 35B total / 3B active | 73.4 Verified | 23 GB | ~7 GB runs on the CPU; stays fast because only 3B parameters are active per token |
+| `devstral-small-2:24b` | dense | 68.0 Verified | 15 GB | fits entirely on the GPU, but only with a short context (try `OLLAMA_SAFE_CONTEXT=16384`) |
+| `qwen3.8:27b` | dense | 61.7 *Pro* (harder test) | 18 GB | strongest on paper, but dense: the part on the CPU makes it slow |
+| `qwen3.6:27b` | dense | 77.2 Verified | 18–19 GB | same problem as above |
 
-Other models you can try with `OLLAMA_SAFE_MODEL` (pull them first; check ollama.com for newer versions):
+- **Requirements:** the default needs about 8 GB of free system RAM for the part that does not fit on the card. The server's limit is `24g`; 32 GB of system RAM is comfortable.
+- **Faster fallback:** `devstral-small-2:24b` runs entirely on the GPU.
+- **Comparing scores:** they come from the vendors' model cards with different test harnesses, so compare them roughly.
+- **Choosing for your work:** try two models on the same task, and use `ollama-safe server ps` to see how much of each model is on the GPU.
 
-- **`gpt-oss:20b`:** about 13 GB. It fits, but leaves little room, so lower `OLLAMA_SAFE_CONTEXT` to `16384` if it no longer fits.
-- **`qwen3-coder:30b`:** stronger, but larger than 16 GB, so part of it runs on the CPU and it is slower.
-- **`qwen2.5-coder:7b`:** smaller and faster, but weaker on multi-file changes.
-
-Local models are noticeably weaker than the cloud models on large refactors. They suit fallback work, routine changes and offline use.
+Local models are still weaker than the cloud models on large refactors. They suit fallback work, routine changes and offline use.
 
 ## Not tested yet
 
