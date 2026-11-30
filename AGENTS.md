@@ -17,13 +17,12 @@ Include practical, copyable examples when they help explain installation, launch
 ## Repository layout
 
 - `docker/claude-php/Dockerfile`: PHP / Laravel Claude toolchain (locally built as `claude-safe-php:2`).
-- `docker/claude-desktop/Dockerfile`: Rust / Tauri toolchain (locally built as `claude-safe-desktop`).
 - `docker/chatgpt-dev/Dockerfile`: Codex development toolchain (locally built as `chatgpt-safe-dev`).
 - `docker/vm-tools/Dockerfile` and `vmctl`: optional QEMU/OS-build layer built on top of each agent image (`<image>-vm`), used only when a launcher runs with `AGENT_SAFE_VM=1`.
 - `docker/ollama/Dockerfile`: Ollama model server (ROCm by default; built as `ollama-safe-server`), managed by `ollama-safe server ...`. Only this container receives GPU devices.
 - `docker/ollama-agent/`: `ollama-safe-agent` image, OpenCode with its policy in the system config `/etc/opencode/opencode.json` (updates and sharing off, web tools and external directories denied), `opencode-local` wrapper, and a `pre-commit` guard (via `core.hooksPath`) that refuses commits of hidden files.
 - `docker/egress-proxy/`: `agent-safe-proxy` allowlist proxy (tinyproxy), the only way out for `ollama-safe` agents; `~/.config/agent-safe/proxy-allowlist` replaces the built-in list.
-- `launchers/agent-safe`: the shared launcher script. `chatgpt-safe`, `claude-safe`, `claude-desktop` and `ollama-safe` are symlinks to it; the invoked name selects image, home and volume. Install copies under those names in `~/.local/bin/`.
+- `launchers/agent-safe`: the shared launcher script. `chatgpt-safe`, `claude-safe` and `ollama-safe` are symlinks to it; the invoked name selects image, home and volume. Install copies under those names in `~/.local/bin/`.
 - `scripts/test-launchers.py`: launcher checks against a simulated Docker command.
 - `docs/installation.md`: Debian setup, image builds, Bash aliases, and launch instructions.
 - `docs/validation.md`: real-host validation checklist.
@@ -60,10 +59,9 @@ Install executable launchers to `~/.local/bin/`, and add their names to the user
 export PATH="$HOME/.local/bin:$PATH"
 alias chatgpt-safe="$HOME/.local/bin/chatgpt-safe"
 alias claude-safe="$HOME/.local/bin/claude-safe"
-alias claude-desktop="$HOME/.local/bin/claude-desktop"
 ```
 
-After updating `.bashrc`, run `source ~/.bashrc` in the current Bash session, or open a new terminal. Verify with `type -a chatgpt-safe claude-safe claude-desktop`.
+After updating `.bashrc`, run `source ~/.bashrc` in the current Bash session, or open a new terminal. Verify with `type -a chatgpt-safe claude-safe`.
 
 **An alias never saves your login.** Persistent authentication requires a correctly configured, writable Docker named volume mounted at a consistent location each time the launcher starts.
 

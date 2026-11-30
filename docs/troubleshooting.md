@@ -23,15 +23,11 @@ The launcher runs only from a subdirectory of the projects root: `~/Desktop/Proj
 
 ## Unknown launcher name
 
-The launchers share one script, `launchers/agent-safe`, and choose the image from the name they were started with. Install it as `chatgpt-safe`, `claude-safe`, `claude-desktop` or `ollama-safe`; a copy under any other name, including `agent-safe`, refuses to start.
+The launchers share one script, `launchers/agent-safe`, and choose the image from the name they were started with. Install it as `chatgpt-safe`, `claude-safe` or `ollama-safe`; a copy under any other name, including `agent-safe`, refuses to start.
 
 ## Claude Code is out of date
 
 The images disable Claude Code's auto-updater because the container filesystem is read-only. Rebuild the image to update (see the [installation guide](installation.md)); your sign-in stays in the home volume.
-
-## Rust toolchain or target missing (`claude-desktop`)
-
-The Rust toolchain lives in the read-only image, so `rustup` cannot install another toolchain, target or component at runtime, and a project `rust-toolchain.toml` requesting one will fail. Add what you need to `docker/claude-desktop/Dockerfile` (for example `RUN rustup target add <target>`) and rebuild. Cargo's registry and Git caches are kept in the home volume.
 
 ## Network and hidden files
 

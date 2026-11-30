@@ -35,7 +35,6 @@ Build the normal agent image first, then layer the VM tools on top. The tags mus
 
 ```bash
 docker build --build-arg BASE=claude-safe-php:2   -t claude-safe-php-vm:2   docker/vm-tools
-docker build --build-arg BASE=claude-safe-desktop -t claude-safe-desktop-vm docker/vm-tools
 docker build --build-arg BASE=chatgpt-safe-dev    -t chatgpt-safe-dev-vm    docker/vm-tools
 docker build --build-arg BASE=ollama-safe-agent   -t ollama-safe-agent-vm   docker/vm-tools
 ```
@@ -47,7 +46,7 @@ Rebuild the VM image after rebuilding its base image, or it keeps the old agent 
 ```bash
 cd ~/Desktop/Projects/myos
 AGENT_SAFE_VM=1 claude-safe                                  # software emulation
-AGENT_SAFE_VM=1 AGENT_SAFE_VM_MEMORY=24g claude-desktop      # more RAM for bigger guests
+AGENT_SAFE_VM=1 AGENT_SAFE_VM_MEMORY=24g claude-safe         # more RAM for bigger guests
 AGENT_SAFE_VM=1 AGENT_SAFE_KVM=1 chatgpt-safe                # with KVM acceleration
 ```
 
