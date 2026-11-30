@@ -30,6 +30,7 @@ Include practical, copyable examples when they help explain installation, launch
 - `docs/validation.md`: real-host validation checklist.
 - `docs/vm.md`: VM mode (QEMU inside the sandbox, `/vm` disk volume, opt-in `/dev/kvm`).
 - `docs/ollama.md`: ollama-safe agent, GPU model server, model choice.
+- `docs/ollama-setup-debian.md`: step-by-step Debian setup for ollama-safe; `scripts/ollama-safe-check` is its read-only preflight check.
 - `docs/remote-ssh.md`: restricted SSH access from another PC.
 - `docs/windows.md`: Windows 11 + WSL2 setup, path considerations, and shell commands.
 - `docs/authentication.md`: persistent sign-in, Docker named volumes, and auth troubleshooting.
