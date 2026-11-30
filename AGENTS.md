@@ -21,7 +21,7 @@ Include practical, copyable examples when they help explain installation, launch
 - `docker/chatgpt-dev/Dockerfile`: Codex development toolchain (locally built as `chatgpt-safe-dev`).
 - `docker/vm-tools/Dockerfile` and `vmctl`: optional QEMU/OS-build layer built on top of each agent image (`<image>-vm`), used only when a launcher runs with `AGENT_SAFE_VM=1`.
 - `docker/ollama/Dockerfile`: Ollama model server (ROCm by default; built as `ollama-safe-server`), managed by `ollama-safe server ...`. Only this container receives GPU devices.
-- `docker/ollama-agent/`: `ollama-safe-agent` image, Aider wired to the local Ollama server via `aider-local` (analytics, update checks and auto-commits off).
+- `docker/ollama-agent/`: `ollama-safe-agent` image, Aider wired to the local Ollama server via `aider-local` (analytics and update checks off; auto-commits on with the host Git identity, `--no-dirty-commits` so hidden secret files are never committed).
 - `scripts/agent-ssh-gate` and `scripts/remote-agent`: restricted-key SSH access from another PC (forced command on the host, client wrapper).
 - `launchers/agent-safe`: the shared launcher script. `chatgpt-safe`, `claude-safe`, `claude-desktop` and `ollama-safe` are symlinks to it; the invoked name selects image, home and volume. Install copies under those names in `~/.local/bin/`.
 - `scripts/test-launchers.py`: launcher checks against a simulated Docker command.

@@ -35,7 +35,7 @@ esac
     runtime.mkdir()
     (runtime / "docker.pid").write_text("4242\n")
     log = base / "mock.log"
-    env = dict(os.environ, PATH=f"{base}:{os.environ['PATH']}", PROJECTS_ROOT=str(root),
+    env = dict(os.environ, PATH=f"{base}:{os.environ['PATH']}", PROJECTS_ROOT=str(root), GIT_CONFIG_GLOBAL="/dev/null",
                XDG_RUNTIME_DIR=str(runtime), MOCK_LOG=str(log))
 
     def run(name, cwd, *args):
@@ -178,6 +178,15 @@ esac
         assert value in lines, ("ollama-safe", value)
     assert not any("/dev/kfd" in l or "/dev/dri" in l for l in lines)
     assert not any("CODEX" in l or "codex" in l for l in lines), "no Codex in ollama-safe"
+    # Git identity for Aider's commits: fallback, host config, explicit override, no injection.
+    assert "GIT_CONFIG_VALUE_0=ollama-safe" in lines and "GIT_CONFIG_VALUE_1=ollama-safe@localhost" in lines
+    gitcfg = base / "gitconfig"
+    gitcfg.write_text("[user]\n\tname = Test User\n\temail = test@example.invalid\n")
+    out = launch(project, {"GIT_CONFIG_GLOBAL": str(gitcfg)}, "ollama-safe").stdout.splitlines()
+    assert "GIT_CONFIG_VALUE_0=Test User" in out and "GIT_CONFIG_VALUE_1=test@example.invalid" in out
+    out = launch(project, {"OLLAMA_SAFE_GIT_NAME": "Bot", "OLLAMA_SAFE_GIT_EMAIL": "bot@example.invalid"}, "ollama-safe").stdout
+    assert "GIT_CONFIG_VALUE_0=Bot\n" in out and "GIT_CONFIG_VALUE_1=bot@example.invalid\n" in out
+    assert launch(project, {"OLLAMA_SAFE_GIT_NAME": "a\nb"}, "ollama-safe").returncode != 0
     fw = Path(str(log) + ".ns").read_text()
     assert "172.31.0.0/16" in fw and "AGENT-SAFE-LOCAL" in fw
     assert "OLLAMA_SAFE_MODEL=qwen3-coder:30b" in launch(project, {"OLLAMA_SAFE_MODEL": "qwen3-coder:30b"}, "ollama-safe").stdout
