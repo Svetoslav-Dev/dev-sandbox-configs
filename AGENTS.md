@@ -18,7 +18,7 @@ Include practical, copyable examples when they help explain installation, launch
 
 - `docker/claude-php/Dockerfile`: PHP / Laravel Claude toolchain (locally built as `claude-safe-php:2`).
 - `docker/claude-desktop/Dockerfile`: Rust / Tauri toolchain (locally built as `claude-safe-desktop`).
-- `docker/codex-dev/Dockerfile`: Codex development toolchain (locally built as `codex-safe-dev`).
+- `docker/chatgpt-dev/Dockerfile`: Codex development toolchain (locally built as `chatgpt-safe-dev`).
 - `docker/ollama/Dockerfile`: optional CPU-only Ollama server (locally built as `ollama-safe:local`), driven by `scripts/ollama-safe`.
 - `launchers/agent-safe`: the shared launcher script. `chatgpt-safe`, `claude-safe` and `claude-desktop` are symlinks to it; the invoked name selects image, home and volume. Install copies under those names in `~/.local/bin/`.
 - `scripts/test-launchers.py`: launcher checks against a simulated Docker command.
@@ -54,18 +54,18 @@ Install executable launchers to `~/.local/bin/`, and add their names to the user
 ```bash
 # ~/.bashrc — convenience shortcuts, NOT credentials
 export PATH="$HOME/.local/bin:$PATH"
-alias codex-safe="$HOME/.local/bin/chatgpt-safe"
+alias chatgpt-safe="$HOME/.local/bin/chatgpt-safe"
 alias claude-safe="$HOME/.local/bin/claude-safe"
 alias claude-desktop="$HOME/.local/bin/claude-desktop"
 ```
 
-After updating `.bashrc`, run `source ~/.bashrc` in the current Bash session, or open a new terminal. Verify with `type -a codex-safe claude-safe`.
+After updating `.bashrc`, run `source ~/.bashrc` in the current Bash session, or open a new terminal. Verify with `type -a chatgpt-safe claude-safe claude-desktop`.
 
 **An alias never saves your login.** Persistent authentication requires a correctly configured, writable Docker named volume mounted at a consistent location each time the launcher starts.
 
 ### Codex: one login across projects (opt-in)
 
-A shared-volume launcher uses a stable name such as `codex-safe-shared-home`, mounted at `/home/codex` inside the container, with `HOME=/home/codex` and `CODEX_HOME=/home/codex/.codex`. The `.codex` directory must exist and be writable by the container's runtime user. For the existing launcher described in `docs/authentication.md`, `codex-safe login` triggers device-code authentication, `codex-safe status` checks login state, and `codex-safe` starts a session. Do not run sign-in on every normal launch. A token can still expire or be revoked.
+A shared-volume launcher uses a stable name such as `chatgpt-safe-shared-home`, mounted at `/home/codex` inside the container, with `HOME=/home/codex` and `CODEX_HOME=/home/codex/.codex`. The `.codex` directory must exist and be writable by the container's runtime user. For the existing launcher described in `docs/authentication.md`, `chatgpt-safe login` triggers device-code authentication, `chatgpt-safe status` checks login state, and `chatgpt-safe` starts a session. Do not run sign-in on every normal launch. A token can still expire or be revoked.
 
 **Alternative:** Use separate named volumes per project for stronger separation, accepting a separate sign-in for each volume.
 

@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix=".launcher-test-", dir=repo) as tmp:
                               stdin=subprocess.DEVNULL)
 
     for name, image, volume in (
-        ("chatgpt-safe", "codex-safe-dev", "codex-safe-shared-home"),
+        ("chatgpt-safe", "chatgpt-safe-dev", "chatgpt-safe-shared-home"),
         ("claude-safe", "claude-safe-php:2", "claude-safe-php-home"),
         ("claude-desktop", "claude-safe-desktop", "claude-safe-desktop-home"),
     ):

@@ -16,7 +16,7 @@ if ! docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"
 fi
 name=$(basename "$0")
 case "$name" in
-  chatgpt-safe) image=codex-safe-dev; home=/home/codex; volume=codex-safe-shared-home ;;
+  chatgpt-safe) image=chatgpt-safe-dev; home=/home/codex; volume=chatgpt-safe-shared-home ;;
   claude-safe) image=claude-safe-php:2; home=/home/claude; volume=claude-safe-php-home ;;
   claude-desktop) image=claude-safe-desktop; home=/home/claude; volume=claude-safe-desktop-home ;;
   *) echo "Unknown launcher name '$name'; install as chatgpt-safe, claude-safe or claude-desktop." >&2; exit 1 ;;
