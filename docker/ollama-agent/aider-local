@@ -6,8 +6,10 @@
 #   ollama-safe [aider options]      e.g. ollama-safe src/app.py
 set -eu
 model="ollama_chat/${OLLAMA_SAFE_MODEL:-gpt-oss:20b}"
-# No analytics, no update check, no automatic Git commits (review changes yourself).
-common="--analytics-disable --no-check-update --no-show-release-notes --no-auto-commits"
+# No analytics, no update check. Aider commits its own edits (author marked
+# "(aider)"); it does not commit files that were already modified before it
+# edited them, so emptied hidden files such as a tracked .env are never committed.
+common="--analytics-disable --no-check-update --no-show-release-notes --auto-commits --no-dirty-commits"
 case "${1:-}" in
   exec|e)
     shift

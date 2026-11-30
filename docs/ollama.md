@@ -78,12 +78,13 @@ ollama-safe server list | ps | run MODEL | stop
 | `OLLAMA_SAFE_GPU` | `amd` | `amd` (ROCm: `/dev/kfd` + `/dev/dri`), `vulkan` (`/dev/dri` only), `none` (CPU) |
 | `OLLAMA_SAFE_CONTEXT` | `32768` | Context window. Agents need a large one; lower it if the model no longer fits in VRAM |
 | `OLLAMA_SAFE_SERVER_MEMORY` | `16g` | RAM limit for the server container (used for partial CPU offload) |
+| `OLLAMA_SAFE_GIT_NAME` / `OLLAMA_SAFE_GIT_EMAIL` | your host Git identity | Author of Aider's commits (shown with "(aider)") |
 
 `AGENT_SAFE_PORTS`, `AGENT_SAFE_SHOW`, `AGENT_SAFE_VM` and `AGENT_SAFE_KVM` work as for the other agents. Pull models with `ollama-safe server pull` before a session; the server is offline otherwise.
 
 ## How Aider differs from Claude Code and Codex
 
-Aider edits the files you add to the chat (`/add path`, or list them on the command line) and proposes shell commands, which it runs after you confirm. It runs your tests with `/test` and your linter with `/lint`. It explores the repository less on its own than Claude Code does, so point it at the relevant files. Automatic Git commits are switched off: review the changes with `git diff` and commit them yourself. In `exec` mode it answers every question with yes (`--yes-always`), so run one-shot tasks only in projects where that is acceptable. Type `/help` in a session for the full command list.
+Aider edits the files you add to the chat (`/add path`, or list them on the command line) and proposes shell commands, which it runs after you confirm. It runs your tests with `/test` and your linter with `/lint`. It explores the repository less on its own than Claude Code does, so point it at the relevant files. **Aider commits its own edits** to the project's Git repository, one commit per change, with "(aider)" added to the author name. Undo the last one with `/undo` in the session, or with `git revert`/`git reset` afterwards. The commit identity is your host's `git config --global user.name`/`user.email`; set `OLLAMA_SAFE_GIT_NAME` and `OLLAMA_SAFE_GIT_EMAIL` to use another, or it falls back to `ollama-safe <ollama-safe@localhost>`. Aider does **not** commit files that were already modified before it started editing (`--no-dirty-commits`), so a tracked secret file that the launcher hides (shown as empty) is never committed. The container has no Git credentials, so it cannot push; push yourself after reviewing. In `exec` mode it answers every question with yes (`--yes-always`), so run one-shot tasks only in projects where that is acceptable. Type `/help` in a session for the full command list.
 
 ## Choosing a model for 16 GB VRAM
 

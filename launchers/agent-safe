@@ -239,6 +239,17 @@ if [[ "$name" == ollama-safe ]]; then
   require_docker_26
   net_flags+=(--network agent-ollama)
   agent_env=(--env "OLLAMA_API_BASE=http://$ollama_container:11434" --env "OLLAMA_SAFE_MODEL=$model")
+  # Git identity for Aider's commits (no ~/.gitconfig in the container): your
+  # host identity, or OLLAMA_SAFE_GIT_NAME / OLLAMA_SAFE_GIT_EMAIL.
+  git_name=${OLLAMA_SAFE_GIT_NAME:-$(git config --global --get user.name 2>/dev/null || true)}
+  git_email=${OLLAMA_SAFE_GIT_EMAIL:-$(git config --global --get user.email 2>/dev/null || true)}
+  git_name=${git_name:-ollama-safe}
+  git_email=${git_email:-ollama-safe@localhost}
+  if [[ "$git_name$git_email" == *[$'\n\r']* ]]; then
+    echo "Git user name and email must be single lines." >&2; exit 1
+  fi
+  agent_env+=(--env GIT_CONFIG_COUNT=2 --env GIT_CONFIG_KEY_0=user.name --env "GIT_CONFIG_VALUE_0=$git_name"
+              --env GIT_CONFIG_KEY_1=user.email --env "GIT_CONFIG_VALUE_1=$git_email")
 fi
 # Optional: let your browser reach dev servers the agent runs, on 127.0.0.1 only.
 if [[ -n "${AGENT_SAFE_PORTS:-}" ]]; then
