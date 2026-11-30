@@ -132,9 +132,9 @@ mkdir -p ~/Desktop/Projects          # default projects root (or set PROJECTS_RO
 Run these from the repository root as your normal user. The images and the default model need roughly 40 GB of disk under `~/.local/share/docker`.
 
 ```bash
-docker build -t ollama-safe-server docker/ollama          # Ollama with ROCm (AMD GPU)
-docker build -t agent-safe-proxy   docker/egress-proxy    # allowlist proxy
-docker build -t ollama-safe-agent  docker/ollama-agent    # OpenCode with the local-only policy
+docker build -t ollama-safe-server -f docker/ollama-safe-agent/Dockerfile.server docker/ollama-safe-agent  # Ollama with ROCm (AMD GPU)
+docker build -t agent-safe-proxy   docker/egress-proxy        # allowlist proxy
+docker build -t ollama-safe-agent  docker/ollama-safe-agent   # OpenCode with the local-only policy
 ```
 
 - **Repeatable builds:** pin the versions once a combination works, for example `--build-arg OLLAMA_TAG=<version>-rocm` and `--build-arg OPENCODE_VERSION=<version>`.
@@ -279,7 +279,7 @@ Run `scripts/ollama-safe-check` first, then see the `ollama-safe` section in [tr
 | `needs Docker Engine 26 or newer` | Debian's `docker.io` is installed; use Docker's repository (step 2) |
 | `Cannot read the rootless dockerd PID` | rootless Docker is not running: `systemctl --user status docker` |
 | GPU lines show no ROCm device | firmware, kernel or permissions (step 3), or the Ollama image's ROCm build does not support the card yet |
-| `npm install -g @opencode/cli` fails during the build | the package name or version changed upstream; check opencode.ai's install docs and adjust `docker/ollama-agent/Dockerfile` |
+| `npm install -g @opencode/cli` fails during the build | the package name or version changed upstream; check opencode.ai's install docs and adjust `docker/ollama-safe-agent/Dockerfile` |
 
 ## Not tested yet
 

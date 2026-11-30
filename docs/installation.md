@@ -20,8 +20,8 @@ Launchers requiring rootless Docker expect `name=rootless` in the security optio
 Review the Dockerfiles and launchers first, including image tags, allowed project paths, mounts, working directory, authentication volumes, and security limits. From the repository root, build only images whose Dockerfiles exist:
 
 ```bash
-docker build -t claude-safe-php:2 docker/claude-php
-docker build -t chatgpt-safe-dev docker/chatgpt-dev
+docker build -t claude-safe-php:2 docker/claude-safe-agent
+docker build -t chatgpt-safe-dev docker/chatgpt-safe-agent
 docker image ls
 ```
 

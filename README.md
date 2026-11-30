@@ -21,8 +21,8 @@ All three commands are the same script (`launchers/agent-safe`); the name it is 
 Requires rootless Docker; see the [Linux installation guide](docs/installation.md) or the [Windows WSL2 guide](docs/windows.md).
 
 ```bash
-docker build -t claude-safe-php:2 docker/claude-php          # build the images you need
-docker build -t chatgpt-safe-dev  docker/chatgpt-dev
+docker build -t claude-safe-php:2 docker/claude-safe-agent    # build the images you need
+docker build -t chatgpt-safe-dev  docker/chatgpt-safe-agent
 mkdir -p ~/.local/bin
 install -m 700 launchers/agent-safe ~/.local/bin/claude-safe    # one script, installed
 install -m 700 launchers/agent-safe ~/.local/bin/chatgpt-safe   # under each name

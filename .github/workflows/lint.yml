@@ -25,7 +25,7 @@ jobs:
       - name: Lint shell scripts
         run: |
           git ls-files -z -- '*.sh' launchers/agent-safe scripts/ollama-safe-check \
-            docker/vm-tools/vmctl docker/ollama-agent/hooks/pre-commit docker/ollama-agent/opencode-local |
+            docker/vm-tools/vmctl docker/ollama-safe-agent/hooks/pre-commit docker/ollama-safe-agent/opencode-local |
             xargs -0 shellcheck --
 
       - name: Lint Python
