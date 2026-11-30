@@ -1,8 +1,166 @@
 #!/usr/bin/env bash
 # Shared launcher. Install a copy under one of the names below (chatgpt-safe,
-# claude-safe, claude-desktop); the name selects the image and home volume.
+# claude-safe, claude-desktop, ollama-safe); the name selects the image and home
+# volume. `ollama-safe server ...` manages the local GPU model server.
 set -euo pipefail
 
+if ! docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"'; then
+  echo "A rootless Docker engine is required." >&2; exit 1
+fi
+name=$(basename "$0")
+
+# --- Networks and LAN filter (shared by agents and the model server) --------
+# agent-safe:   internet access, no traffic between containers, LAN rejected.
+# agent-ollama: internal only (no internet); links ollama-safe agents to the
+#               model server and nothing else.
+# Rules are (re)applied inside rootless Docker's own network namespace on every
+# launch (no host root needed). Any failure refuses the launch.
+ensure_network() {  # name internal(0|1) -> prints the single IPv4 subnet
+  local net=$1 internal=$2 ipv6 subnets subnet extra
+  local opts=(--driver bridge)
+  if [[ $internal == 1 ]]; then opts+=(--internal); else opts+=(-o com.docker.network.bridge.enable_icc=false); fi
+  if ! docker network inspect "$net" >/dev/null 2>&1; then
+    docker network create "${opts[@]}" "$net" >/dev/null || return 1
+  fi
+  read -r ipv6 subnets < <(docker network inspect -f '{{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' "$net")
+  if [[ "$ipv6" != false ]]; then
+    echo "Docker network '$net' has IPv6 enabled, which the LAN filter does not cover." >&2; return 1
+  fi
+  subnet=${subnets%% *}
+  extra=${subnets#"$subnet"}
+  if [[ ! "$subnet" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ || -n "${extra// /}" ]]; then
+    echo "Docker network '$net' must have exactly one IPv4 subnet (found '$subnets')." >&2; return 1
+  fi
+  printf '%s\n' "$subnet"
+}
+
+apply_lan_filter() {  # agent_subnet ollama_subnet
+  local pid_file dockerd_pid
+  pid_file=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.pid
+  if ! dockerd_pid=$(cat -- "$pid_file" 2>/dev/null) || [[ ! "$dockerd_pid" =~ ^[0-9]+$ ]]; then
+    echo "Cannot read the rootless dockerd PID from $pid_file; LAN filter not applied." >&2; return 1
+  fi
+  if ! nsenter -U --preserve-credentials -n -m -t "$dockerd_pid" bash -s -- "$@" <<'FIREWALL'
+set -euo pipefail
+agent_subnet=$1
+ollama_subnet=$2
+ipt() { iptables -w "$@"; }
+chain() { ipt -N "$1" 2>/dev/null || true; ipt -F "$1"; }
+jump() { ipt -C "$1" -s "$2" -j "$3" 2>/dev/null || ipt -I "$1" 1 -s "$2" -j "$3"; }
+# Internet network: everything except private, CGNAT, link-local, loopback,
+# benchmark, reserved and multicast ranges.
+chain AGENT-SAFE
+ipt -A AGENT-SAFE -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+ipt -A AGENT-SAFE -d "$agent_subnet" -j RETURN
+for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 \
+           172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4; do
+  ipt -A AGENT-SAFE -d "$net" -j REJECT --reject-with icmp-admin-prohibited
+done
+# Internal model network: only its own members.
+chain AGENT-SAFE-LOCAL
+ipt -A AGENT-SAFE-LOCAL -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+ipt -A AGENT-SAFE-LOCAL -d "$ollama_subnet" -j RETURN
+ipt -A AGENT-SAFE-LOCAL -j REJECT --reject-with icmp-admin-prohibited
+# Nothing on these networks may open connections into Docker's own namespace
+# (gateway, other containers' published ports). DNS uses Docker's resolver
+# inside each container.
+chain AGENT-SAFE-IN
+ipt -A AGENT-SAFE-IN -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+ipt -A AGENT-SAFE-IN -j REJECT --reject-with icmp-admin-prohibited
+jump DOCKER-USER "$agent_subnet" AGENT-SAFE
+jump DOCKER-USER "$ollama_subnet" AGENT-SAFE-LOCAL
+jump INPUT "$agent_subnet" AGENT-SAFE-IN
+jump INPUT "$ollama_subnet" AGENT-SAFE-IN
+FIREWALL
+  then
+    echo "Could not apply the LAN filter in rootless Docker's network namespace; refusing to start." >&2; return 1
+  fi
+}
+
+setup_networks() {
+  agent_subnet=$(ensure_network agent-safe 0) || exit 1
+  ollama_subnet=$(ensure_network agent-ollama 1) || exit 1
+  apply_lan_filter "$agent_subnet" "$ollama_subnet" || exit 1
+}
+
+# --- ollama-safe server: local model server on the GPU ----------------------
+ollama_container=ollama-server
+ollama_image=ollama-safe-server
+ollama_volume=ollama-safe-models
+ollama_running() {
+  [[ "$(docker inspect -f '{{.State.Running}}' "$ollama_container" 2>/dev/null)" == true ]]
+}
+server_usage() {
+  echo "Usage: ollama-safe server start | stop | status | list | ps | pull MODEL | run MODEL" >&2
+}
+server_main() {
+  local cmd=${1:-}
+  case "$cmd" in
+    start)
+      [[ $# == 1 ]] || { server_usage; exit 2; }
+      if ollama_running; then echo "$ollama_container is already running."; exit 0; fi
+      local memory=${OLLAMA_SAFE_SERVER_MEMORY:-16g} context=${OLLAMA_SAFE_CONTEXT:-32768}
+      local gpu=${OLLAMA_SAFE_GPU:-amd} gpu_flags=() dev
+      [[ "$memory" =~ ^[1-9][0-9]*[mg]$ ]] || { echo "OLLAMA_SAFE_SERVER_MEMORY must look like 16g." >&2; exit 1; }
+      [[ "$context" =~ ^[1-9][0-9]{2,6}$ ]] || { echo "OLLAMA_SAFE_CONTEXT must be a token count, e.g. 32768." >&2; exit 1; }
+      # Only the server gets GPU devices; agent containers never do.
+      case "$gpu" in
+        amd)
+          for dev in /dev/kfd /dev/dri; do
+            [[ -e "$dev" ]] || { echo "$dev not found: is the amdgpu driver loaded? Use OLLAMA_SAFE_GPU=none for CPU." >&2; exit 1; }
+          done
+          gpu_flags=(--device /dev/kfd --device /dev/dri) ;;
+        vulkan)
+          [[ -d /dev/dri ]] || { echo "/dev/dri not found." >&2; exit 1; }
+          gpu_flags=(--device /dev/dri --env OLLAMA_VULKAN=1) ;;
+        none) ;;
+        *) echo "OLLAMA_SAFE_GPU must be amd, vulkan or none." >&2; exit 1 ;;
+      esac
+      setup_networks
+      docker run --detach --rm --name "$ollama_container" --cap-drop ALL \
+        --security-opt no-new-privileges --read-only \
+        --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
+        --memory "$memory" --memory-swap "$memory" --pids-limit 512 \
+        --network agent-safe --network agent-ollama \
+        --env OLLAMA_HOST=0.0.0.0:11434 --env OLLAMA_CONTEXT_LENGTH="$context" \
+        --env OLLAMA_KEEP_ALIVE=30m \
+        "${gpu_flags[@]}" \
+        --mount "type=volume,source=$ollama_volume,target=/root/.ollama" "$ollama_image"
+      echo "$ollama_container started (GPU: $gpu). Check with: ollama-safe server status"
+      ;;
+    stop)
+      [[ $# == 1 ]] || { server_usage; exit 2; }
+      exec docker stop "$ollama_container"
+      ;;
+    status)
+      [[ $# == 1 ]] || { server_usage; exit 2; }
+      if ! ollama_running; then echo "$ollama_container is not running."; exit 1; fi
+      echo "$ollama_container is running. GPU detection from its log:"
+      docker logs "$ollama_container" 2>&1 | grep -E 'inference compute|no compatible GPUs|amdgpu' | tail -n 5 || true
+      docker exec "$ollama_container" ollama ps
+      ;;
+    list|ps)
+      [[ $# == 1 ]] || { server_usage; exit 2; }
+      exec docker exec "$ollama_container" ollama "$cmd"
+      ;;
+    pull|run)
+      [[ $# == 2 && "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]] || { server_usage; exit 2; }
+      if [[ "$cmd" == run ]]; then
+        local tty=(-i); [[ -t 0 && -t 1 ]] && tty+=(-t)
+        exec docker exec "${tty[@]}" "$ollama_container" ollama run "$2"
+      fi
+      exec docker exec "$ollama_container" ollama pull "$2"
+      ;;
+    *) server_usage; exit 2 ;;
+  esac
+}
+if [[ "$name" == ollama-safe && "${1:-}" == server ]]; then
+  shift
+  server_main "$@"
+  exit
+fi
+
+# --- Agent session ----------------------------------------------------------
 # Set PROJECTS_ROOT to an existing directory containing your projects.
 projects_root=${PROJECTS_ROOT:-"$HOME/Desktop/Projects"}
 if ! root=$(realpath -e -- "$projects_root") || ! project=$(realpath -e -- "$PWD"); then
@@ -11,15 +169,12 @@ fi
 if [[ "$root" == / || "$project" != "$root/"* || "$project" == "$root" ]]; then
   echo "Run from a project subdirectory inside $projects_root." >&2; exit 1
 fi
-if ! docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"'; then
-  echo "A rootless Docker engine is required." >&2; exit 1
-fi
-name=$(basename "$0")
 case "$name" in
   chatgpt-safe) image=chatgpt-safe-dev; vm_image=chatgpt-safe-dev-vm; home=/home/codex; volume=chatgpt-safe-shared-home ;;
   claude-safe) image=claude-safe-php:2; vm_image=claude-safe-php-vm:2; home=/home/claude; volume=claude-safe-php-home ;;
   claude-desktop) image=claude-safe-desktop; vm_image=claude-safe-desktop-vm; home=/home/claude; volume=claude-safe-desktop-home ;;
-  *) echo "Unknown launcher name '$name'; install as chatgpt-safe, claude-safe or claude-desktop." >&2; exit 1 ;;
+  ollama-safe) image=ollama-safe-agent; vm_image=ollama-safe-agent-vm; home=/home/codex; volume=ollama-safe-agent-home ;;
+  *) echo "Unknown launcher name '$name'; install as chatgpt-safe, claude-safe, claude-desktop or ollama-safe." >&2; exit 1 ;;
 esac
 memory=4g
 pids=512
@@ -48,55 +203,20 @@ elif [[ "${AGENT_SAFE_KVM:-0}" == 1 ]]; then
   echo "AGENT_SAFE_KVM=1 only applies together with AGENT_SAFE_VM=1." >&2; exit 1
 fi
 
-# --- Network: internet yes, local network no --------------------------------
-# Agents run on a dedicated bridge network. Every launch (re)applies firewall
-# rules inside rootless Docker's own network namespace (no host root needed)
-# that reject traffic from that network to private, link-local, CGNAT,
-# loopback and multicast ranges. Failure to apply them refuses the launch.
-network=agent-safe
-if ! docker network inspect "$network" >/dev/null 2>&1; then
-  docker network create --driver bridge \
-    -o com.docker.network.bridge.enable_icc=false "$network" >/dev/null
+setup_networks
+net_flags=(--network agent-safe)
+agent_env=()
+if [[ "$name" == ollama-safe ]]; then
+  if ! ollama_running; then
+    echo "The local model server is not running. Start it with: ollama-safe server start" >&2; exit 1
+  fi
+  model=${OLLAMA_SAFE_MODEL:-gpt-oss:20b}
+  if [[ ! "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]; then
+    echo "OLLAMA_SAFE_MODEL must be an Ollama model name such as gpt-oss:20b." >&2; exit 1
+  fi
+  net_flags+=(--network agent-ollama)
+  agent_env=(--env "CODEX_OSS_BASE_URL=http://$ollama_container:11434/v1" --env "OLLAMA_SAFE_MODEL=$model")
 fi
-read -r ipv6 subnets < <(docker network inspect -f '{{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' "$network")
-if [[ "$ipv6" != false ]]; then
-  echo "Docker network '$network' has IPv6 enabled, which the LAN filter does not cover." >&2; exit 1
-fi
-subnet=${subnets%% *}
-extra_subnets=${subnets#"$subnet"}
-if [[ ! "$subnet" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ || -n "${extra_subnets// /}" ]]; then
-  echo "Docker network '$network' must have exactly one IPv4 subnet (found '$subnets')." >&2; exit 1
-fi
-pid_file=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.pid
-if ! dockerd_pid=$(cat -- "$pid_file" 2>/dev/null) || [[ ! "$dockerd_pid" =~ ^[0-9]+$ ]]; then
-  echo "Cannot read the rootless dockerd PID from $pid_file; LAN filter not applied." >&2; exit 1
-fi
-if ! nsenter -U --preserve-credentials -n -m -t "$dockerd_pid" bash -s -- "$subnet" <<'FIREWALL'
-set -euo pipefail
-subnet=$1
-ipt() { iptables -w "$@"; }
-# Outbound/forwarded traffic from the agent network.
-ipt -N AGENT-SAFE 2>/dev/null || true
-ipt -F AGENT-SAFE
-ipt -A AGENT-SAFE -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
-ipt -A AGENT-SAFE -d "$subnet" -j RETURN
-for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 \
-           172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4; do
-  ipt -A AGENT-SAFE -d "$net" -j REJECT --reject-with icmp-admin-prohibited
-done
-# Traffic from the agent network to Docker's own namespace (gateway, other
-# containers' published ports). DNS uses Docker's resolver inside the container.
-ipt -N AGENT-SAFE-IN 2>/dev/null || true
-ipt -F AGENT-SAFE-IN
-ipt -A AGENT-SAFE-IN -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
-ipt -A AGENT-SAFE-IN -j REJECT --reject-with icmp-admin-prohibited
-ipt -C DOCKER-USER -s "$subnet" -j AGENT-SAFE 2>/dev/null || ipt -I DOCKER-USER 1 -s "$subnet" -j AGENT-SAFE
-ipt -C INPUT -s "$subnet" -j AGENT-SAFE-IN 2>/dev/null || ipt -I INPUT 1 -s "$subnet" -j AGENT-SAFE-IN
-FIREWALL
-then
-  echo "Could not apply the LAN filter in rootless Docker's network namespace; refusing to start." >&2; exit 1
-fi
-net_flags=(--network "$network")
 # Optional: let your browser reach dev servers the agent runs, on 127.0.0.1 only.
 if [[ -n "${AGENT_SAFE_PORTS:-}" ]]; then
   if [[ ! "$AGENT_SAFE_PORTS" =~ ^[1-9][0-9]{0,4}(,[1-9][0-9]{0,4})*$ ]]; then
@@ -180,6 +300,7 @@ exec docker run --rm "${tty_flags[@]}" --cap-drop ALL --security-opt no-new-priv
   --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
   --memory "$memory" --memory-swap "$memory" --pids-limit "$pids" \
   "${net_flags[@]}" \
+  "${agent_env[@]}" \
   --mount "type=bind,source=$project,target=/workspace" \
   --mount "type=volume,source=$volume,target=$home" \
   "${hide_flags[@]}" \

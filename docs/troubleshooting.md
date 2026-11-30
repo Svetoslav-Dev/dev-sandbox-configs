@@ -23,7 +23,7 @@ The launcher runs only from a subdirectory of the projects root: `~/Desktop/Proj
 
 ## Unknown launcher name
 
-The launchers share one script, `launchers/agent-safe`, and choose the image from the name they were started with. Install it as `chatgpt-safe`, `claude-safe` or `claude-desktop`; a copy under any other name, including `agent-safe`, refuses to start.
+The launchers share one script, `launchers/agent-safe`, and choose the image from the name they were started with. Install it as `chatgpt-safe`, `claude-safe`, `claude-desktop` or `ollama-safe`; a copy under any other name, including `agent-safe`, refuses to start.
 
 ## Claude Code is out of date
 
@@ -40,6 +40,14 @@ The Rust toolchain lives in the read-only image, so `rustup` cannot install anot
 - The agent can't reach a database or API on your LAN: this is intended. Run the service inside the container, or use a public or tunnelled endpoint.
 - The app fails because `.env` is empty: the launcher printed which paths it hid. Expose one for a session with `AGENT_SAFE_SHOW=.env`, or better, give the project a development-only `.env` without real credentials and keep the real one elsewhere.
 - Can't open the dev server from the browser: start with `AGENT_SAFE_PORTS=8000` and make the server listen on `0.0.0.0` inside the container.
+
+## ollama-safe
+
+- `The local model server is not running`: run `ollama-safe server start` first.
+- `ollama-safe server status` shows CPU only, or "no compatible GPUs": check that `/dev/kfd` and `/dev/dri/renderD*` are accessible to **your user** without group membership (see the GPU permissions section of the [ollama-safe guide](ollama.md)), and that the Ollama image's ROCm build supports `gfx1200`. Try `OLLAMA_SAFE_GPU=vulkan` after `ollama-safe server stop`.
+- The model is slow and VRAM is full: lower `OLLAMA_SAFE_CONTEXT` (for example `16384`) or choose a smaller model.
+- `docker: ... --network` errors on start: Docker Engine 25 or newer is needed to attach two networks.
+- Over SSH, `Cannot connect to the Docker daemon`: enable lingering (`loginctl enable-linger`) so rootless `dockerd` keeps running without a desktop session; see [remote SSH access](remote-ssh.md).
 
 ## VM mode
 

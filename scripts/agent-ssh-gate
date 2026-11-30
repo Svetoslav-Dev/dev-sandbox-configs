@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# SSH forced command for a restricted key: the remote PC may start agent
+# launchers in a project, and manage the ollama-safe model server, nothing else.
+# There is no shell, and `restrict` in authorized_keys disables port, agent and
+# X11 forwarding, so the key cannot tunnel into your LAN. See docs/remote-ssh.md.
+#
+# Requests (normally sent by scripts/remote-agent on the other PC):
+#   projects
+#   [--tmux] [--vm] [--model=NAME] AGENT PROJECT [ARGS...]
+#   ollama-safe server start|stop|status|list|ps|pull MODEL|run MODEL
+# AGENT is ollama-safe, claude-safe, chatgpt-safe or claude-desktop. PROJECT is
+# one directory name directly under the projects root.
+set -euo pipefail
+
+bindir=${AGENT_SAFE_BIN:-"$HOME/.local/bin"}
+projects_root=${PROJECTS_ROOT:-"$HOME/Desktop/Projects"}
+# A forced command gets a minimal environment; find rootless Docker without
+# relying on ~/.bashrc.
+export PATH="$bindir:$HOME/bin:/usr/local/bin:/usr/bin:/bin"
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+if [[ -z "${DOCKER_HOST:-}" && -S "$XDG_RUNTIME_DIR/docker.sock" ]]; then
+  export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
+fi
+
+usage() {
+  echo "Allowed: projects | [--tmux] [--vm] [--model=NAME] AGENT PROJECT [ARGS...] | ollama-safe server CMD" >&2
+  exit 2
+}
+log() {
+  local dir=${XDG_STATE_HOME:-"$HOME/.local/state"}/agent-safe
+  mkdir -p "$dir" && printf '%s %s %s\n' "$(date -Is)" "${SSH_CONNECTION%% *}" "$*" >>"$dir/ssh.log" || true
+}
+
+# Split the request like a shell would, without evaluating anything.
+words=()
+if [[ -n "${SSH_ORIGINAL_COMMAND:-}" ]]; then
+  mapfile -d '' -t words < <(python3 -c '
+import shlex, sys
+try:
+    for w in shlex.split(sys.argv[1]):
+        sys.stdout.write(w + "\0")
+except ValueError:
+    pass' "$SSH_ORIGINAL_COMMAND")
+fi
+(( ${#words[@]} )) || usage
+
+if [[ "${words[0]}" == projects && ${#words[@]} == 1 ]]; then
+  log projects
+  find "$projects_root" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%f\n' | sort
+  exit 0
+fi
+
+if [[ "${words[0]}" == ollama-safe && "${words[1]:-}" == server ]]; then
+  log "ollama-safe server ${words[2]:-}"
+  exec "$bindir/ollama-safe" "${words[@]:1}"
+fi
+
+tmux=0
+env_vars=()
+while [[ "${words[0]:-}" == --* ]]; do
+  case "${words[0]}" in
+    --tmux) tmux=1 ;;
+    --vm) env_vars+=(AGENT_SAFE_VM=1) ;;
+    --model=*)
+      model=${words[0]#--model=}
+      [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]] || usage
+      env_vars+=("OLLAMA_SAFE_MODEL=$model") ;;
+    *) usage ;;
+  esac
+  words=("${words[@]:1}")
+done
+(( ${#words[@]} >= 2 )) || usage
+agent=${words[0]}
+project=${words[1]}
+args=("${words[@]:2}")
+case "$agent" in
+  ollama-safe|claude-safe|chatgpt-safe|claude-desktop) ;;
+  *) usage ;;
+esac
+[[ "$project" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && -d "$projects_root/$project" ]] || {
+  echo "Unknown project '$project'. Run: remote-agent HOST projects" >&2; exit 1; }
+[[ -x "$bindir/$agent" ]] || { echo "$agent is not installed in $bindir." >&2; exit 1; }
+
+log "$agent $project (${#args[@]} args, tmux=$tmux)"
+cd "$projects_root/$project"
+if [[ $tmux == 1 ]]; then
+  # A tmux session survives disconnects; the same request reattaches to it.
+  session="$agent-$project"
+  session=${session//[.:]/-}
+  exec tmux new-session -A -s "$session" -c "$PWD" env "${env_vars[@]}" "$bindir/$agent" "${args[@]}"
+fi
+exec env "${env_vars[@]}" "$bindir/$agent" "${args[@]}"

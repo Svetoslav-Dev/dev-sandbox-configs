@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs Codex against the local Ollama server. The launcher sets
+# CODEX_OSS_BASE_URL (http://ollama-server:11434/v1) and OLLAMA_SAFE_MODEL.
+set -eu
+model=${OLLAMA_SAFE_MODEL:-gpt-oss:20b}
+case "${1:-}" in
+  exec|e)
+    shift
+    exec codex exec --oss -m "$model" "$@" ;;
+  login|logout)
+    echo "ollama-safe uses the local model server; there is nothing to sign in to." >&2
+    exit 2 ;;
+  *)
+    exec codex --oss -m "$model" "$@" ;;
+esac

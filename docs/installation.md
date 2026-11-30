@@ -26,7 +26,7 @@ docker build -t chatgpt-safe-dev docker/chatgpt-dev
 docker image ls
 ```
 
-For optional VM mode (QEMU for OS testing), also build the `-vm` layers described in the [VM mode guide](vm.md).
+For optional VM mode (QEMU for OS testing), also build the `-vm` layers described in the [VM mode guide](vm.md). For the local GPU agent, build `ollama-safe-agent` and `ollama-safe-server` as described in the [ollama-safe guide](ollama.md). To use agents from another PC, see [remote SSH access](remote-ssh.md).
 
 These tags are examples; use the exact tag required by each launcher. Review base images and build steps, and keep credentials out of build contexts.
 
@@ -39,7 +39,7 @@ mkdir -p "$HOME/.local/bin"
 install -m 700 launchers/chatgpt-safe "$HOME/.local/bin/chatgpt-safe"
 ```
 
-This overwrites an existing launcher with the same name, so preserve it first if needed. The three launcher names are symlinks to one shared script, `launchers/agent-safe`; `install` copies the script's contents, and the installed name selects the image and home volume. Keep the names `chatgpt-safe`, `claude-safe` and `claude-desktop`. If desired, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`, then run `source ~/.bashrc` or open a new terminal. Start the launcher from a project subdirectory permitted by its actual rules. Check its supported login and status commands before using them.
+This overwrites an existing launcher with the same name, so preserve it first if needed. The three launcher names are symlinks to one shared script, `launchers/agent-safe`; `install` copies the script's contents, and the installed name selects the image and home volume. Keep the names `chatgpt-safe`, `claude-safe`, `claude-desktop` and `ollama-safe`. If desired, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`, then run `source ~/.bashrc` or open a new terminal. Start the launcher from a project subdirectory permitted by its actual rules. Check its supported login and status commands before using them.
 
 A persistent login needs a writable, consistently mounted named volume; an alias does not save login. A shared authentication volume lets containers for all projects using it read those credentials. Separate volumes offer more separation and require separate sign-ins. Sessions can expire. See [authentication](authentication.md), [security](security.md), and [troubleshooting](troubleshooting.md).
 
