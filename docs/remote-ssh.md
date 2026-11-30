@@ -70,7 +70,7 @@ remote-agent agent-host --vm claude-safe myos                        # VM mode
 remote-agent agent-host claude-safe myapp -p "summarise the TODOs"   # Claude, non-interactive
 ```
 
-Allowed options are `--tmux`, `--vm` and `--model=NAME`. The gate refuses anything else: other commands, project names with `/` or `..`, unknown agents, `AGENT_SAFE_SHOW`, and `AGENT_SAFE_KVM`. Settings that weaken protections, such as showing hidden files or passing `/dev/kvm`, must be set by you on the host itself. `claude-safe` and `chatgpt-safe` use the logins already stored on the host. Sign in to them locally first, because `chatgpt-safe login` is not allowed through the gate.
+Allowed options are `--tmux`, `--vm` and `--model=NAME`. `ollama-safe` stays offline over SSH too. The gate refuses anything else: other commands, project names with `/` or `..`, unknown agents, `AGENT_SAFE_SHOW`, and `AGENT_SAFE_KVM`. Settings that weaken protections, such as showing hidden files or passing `/dev/kvm`, must be set by you on the host itself. `claude-safe` and `chatgpt-safe` use the logins already stored on the host. Sign in to them locally first, because `chatgpt-safe login` is not allowed through the gate.
 
 The gate logs each request to `~/.local/state/agent-safe/ssh.log` on the host: time, client address, agent, project and number of arguments. Prompts are not logged.
 

@@ -1,21 +1,26 @@
 # ollama-safe: a local coding agent on your own GPU
 
-`ollama-safe` is a third agent launcher, alongside `chatgpt-safe` and `claude-safe`. It runs the open-source Codex CLI against models served **locally** by Ollama on your GPU. It needs no account and no sign-in, and it keeps working when the Anthropic and OpenAI services are down. It uses the same sandbox as the other agents: one project folder, read-only image, dropped capabilities, the LAN filter, hidden secret files, and optional [VM mode](vm.md).
+`ollama-safe` is a third agent launcher, alongside `chatgpt-safe` and `claude-safe`. It runs the open-source Codex CLI against models served **locally** by Ollama on your GPU. It needs no account and no sign-in, and it keeps working when the Anthropic and OpenAI services are down. It uses the same sandbox as the other agents: one project folder, read-only image, dropped capabilities, hidden secret files, and optional [VM mode](vm.md).
+
+**It is offline.** The Codex CLI is OpenAI software, so instead of trusting its settings, the agent container has **no route out at all**. Its only network is the internal one shared with the model server. Your code, prompts and the model's answers cannot reach OpenAI, any other internet host, or your LAN. The model server is offline too, except while you run `ollama-safe server pull`.
 
 ```
  ┌ ollama-safe agent (Codex CLI) ──┐   agent-ollama (internal)   ┌ ollama-server ───────────────┐
  │ /workspace = this project only  │──────────────────────────►  │ Ollama ROCm, :11434          │
- │ no GPU, no login, LAN filter    │   no internet, no LAN,      │ /dev/kfd + /dev/dri (GPU)    │
- └───────────────┬─────────────────┘   only agent ↔ server       │ models: volume               │
-                 │ agent-safe                                    │   ollama-safe-models         │
-                 ▼                                               └──────────────┬───────────────┘
-          internet ✓  LAN ✗                                       agent-safe    ▼ model downloads
-                                                                         internet ✓  LAN ✗
+ │ no GPU, no login                │   no internet, no LAN,      │ /dev/kfd + /dev/dri (GPU)    │
+ └─────────────────────────────────┘   no DNS outside;           │ models: volume               │
+         ✗ OpenAI   ✗ internet          only agent ↔ server      │   ollama-safe-models         │
+         ✗ LAN      ✗ host ports                                 └──────────────┬───────────────┘
+                                                      only during `server pull` ▼ (LAN filter)
+                                                                   registry.ollama.ai ✓  LAN ✗
 ```
 
+- **No way out:** the agent is attached only to `agent-ollama`, a Docker `--internal` network. The LAN filter additionally rejects anything on it that is not addressed to its own members. Docker 26 and newer do not resolve outside DNS names for such containers, which closes DNS as a leak channel. The launcher refuses older engines.
 - **GPU access is limited to the model server.** The agent container never gets a GPU device.
-- **The server opens no ports on your machine.** Only containers on the internal `agent-ollama` network can reach it, and only `ollama-safe` agents join that network. `claude-safe` and `chatgpt-safe` do not.
-- **The agent stores no credentials.** Its home volume, `ollama-safe-agent-home`, holds Codex settings and session history only.
+- **The server opens no ports on your machine.** Only `ollama-safe` agents join its network; `claude-safe` and `chatgpt-safe` cannot reach it.
+- **The agent stores no credentials.** Its home volume, `ollama-safe-agent-home`, holds Codex settings and session history only, and they stay on your machine.
+
+**What offline means in practice:** the agent cannot download packages (`npm install`, `composer install`, `cargo fetch`) or push and pull Git remotes. Install dependencies before the session, for example with `claude-safe`/`chatgpt-safe` or on the host, so they are already in the project folder (`node_modules`, `vendor`, Cargo's `vendor/`). `AGENT_SAFE_PORTS` is not available, because the agent has no network your browser could reach. There is deliberately no switch to give `ollama-safe` internet access.
 
 ## Requirements: AMD Radeon RX 9060 XT (16 GB)
 
@@ -38,7 +43,7 @@
   ```
 
   This gives your user, and anything running as your user, direct GPU access. GPU drivers are a kernel attack surface, which is why only the server container receives the devices.
-- **Docker version:** Engine 25 or newer, because containers join two networks at start.
+- **Docker version:** Engine 26 or newer; the launcher checks it.
 
 ## Build
 
@@ -58,7 +63,7 @@ For a CPU-only or Vulkan server, build with `--build-arg OLLAMA_TAG=latest`. Pin
 ```bash
 ollama-safe server start          # GPU server in the background
 ollama-safe server status         # shows whether Ollama found the GPU (look for "rocm" / "gfx1200")
-ollama-safe server pull gpt-oss:20b
+ollama-safe server pull gpt-oss:20b   # the only time the server goes online
 
 cd ~/Desktop/Projects/myapp
 ollama-safe                                   # interactive coding session
@@ -75,7 +80,7 @@ ollama-safe server list | ps | run MODEL | stop
 | `OLLAMA_SAFE_CONTEXT` | `32768` | Context window. Agents need a large one; lower it if the model no longer fits in VRAM |
 | `OLLAMA_SAFE_SERVER_MEMORY` | `16g` | RAM limit for the server container (used for partial CPU offload) |
 
-The other launcher settings (`AGENT_SAFE_PORTS`, `AGENT_SAFE_SHOW`, `AGENT_SAFE_VM`, `AGENT_SAFE_KVM`) work as for the other agents.
+`AGENT_SAFE_SHOW`, `AGENT_SAFE_VM` and `AGENT_SAFE_KVM` work as for the other agents; `AGENT_SAFE_PORTS` is refused. Pull models before starting a session: the agent cannot download a missing model itself.
 
 ## Choosing a model for 16 GB VRAM
 
@@ -89,7 +94,7 @@ Expect local models to be noticeably weaker than the cloud models on large refac
 
 ## Not tested yet
 
-The images, ROCm detection of the RX 9060 XT, GPU access under rootless Docker, the Codex `--oss` wiring (`CODEX_OSS_BASE_URL`), and the two-network setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
+The images, ROCm detection of the RX 9060 XT, GPU access under rootless Docker, the Codex `--oss` wiring (`CODEX_OSS_BASE_URL`), Codex starting cleanly without internet, and the internal-network and pull-time connect/disconnect setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
 
 ## Upgrading from the old `scripts/ollama-safe`
 

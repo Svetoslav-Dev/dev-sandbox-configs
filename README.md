@@ -142,7 +142,7 @@ See the [VM mode guide](docs/vm.md) for building the VM images, disk space, KVM 
 
 ## ollama-safe: local fallback agent on your GPU
 
-When Anthropic or OpenAI is unavailable, `ollama-safe` gives you a coding agent backed by models running on your own GPU (for example a 16 GB AMD card through ROCm). It works like the other launchers and needs no account. The model server runs in its own container, which is the only one that gets the GPU. The server is reachable only over an internal Docker network that `ollama-safe` agents join; it opens no ports on your machine.
+When Anthropic or OpenAI is unavailable, `ollama-safe` gives you a coding agent backed by models running on your own GPU (for example a 16 GB AMD card through ROCm). It needs no account. **It is fully offline:** the agent's only network is an internal one shared with the model server, so neither the Codex CLI it uses nor anything else in the container can reach OpenAI, the internet or your LAN. The model server is the only container with the GPU. It goes online only while you run `ollama-safe server pull`.
 
 ```
  ollama-safe server start                      cd ~/Desktop/Projects/myapp && ollama-safe
@@ -151,11 +151,12 @@ When Anthropic or OpenAI is unavailable, `ollama-safe` gives you a coding agent 
  ┌ ollama-server ─────────────┐  agent-ollama (internal) ┌ ollama-safe agent ───────────┐
  │ Ollama + ROCm, GPU devices │◄─────────────────────────│ Codex CLI, /workspace only   │
  │ models volume              │  no internet, no LAN     │ no GPU, no login             │
- └────────────┬───────────────┘                          └──────────────┬───────────────┘
-              ▼ model downloads                                         ▼ packages, git
-        internet ✓  LAN ✗                                         internet ✓  LAN ✗
+ └────────────┬───────────────┘                          └──────────────────────────────┘
+              ▼ only during `ollama-safe server pull`        ✗ OpenAI  ✗ internet  ✗ LAN
+        registry ✓  LAN ✗
 ```
 
+Because it is offline, install a project's dependencies before an `ollama-safe` session.
 See the [ollama-safe guide](docs/ollama.md) for GPU setup, model choice and settings.
 
 ## Using the agents from another PC over SSH
