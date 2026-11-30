@@ -174,7 +174,7 @@ esac
     nets = [lines[i + 1] for i, l in enumerate(lines) if l == "--network"]
     assert nets == ["agent-safe", "agent-ollama"], nets
     for value in ("ollama-safe-agent", "type=volume,source=ollama-safe-home,target=/home/aider",
-                  "OLLAMA_API_BASE=http://ollama-server:11434", "OLLAMA_SAFE_MODEL=gpt-oss:20b"):
+                  "OLLAMA_API_BASE=http://ollama-server:11434", "OLLAMA_SAFE_MODEL=qwen2.5-coder:14b"):
         assert value in lines, ("ollama-safe", value)
     assert not any("/dev/kfd" in l or "/dev/dri" in l for l in lines)
     assert not any("CODEX" in l or "codex" in l for l in lines), "no Codex in ollama-safe"
@@ -204,34 +204,33 @@ esac
         return subprocess.run([str(repo / "launchers" / "ollama-safe"), "server", *args], cwd=base,
                               env=dict(env, **(extra or {})), text=True, capture_output=True,
                               check=False, stdin=subprocess.DEVNULL)
+    # GPU is detected automatically: AMD devices when present, otherwise CPU.
     result = server("start", extra={"MOCK_OLLAMA_RUNNING": "false"})
-    if os.path.exists("/dev/kfd") and os.path.isdir("/dev/dri"):
-        assert result.returncode == 0, result.stderr
-        assert "/dev/kfd" in result.stdout and "/dev/dri" in result.stdout
-    else:
-        assert result.returncode != 0 and "/dev/kfd" in result.stderr, "amd mode needs /dev/kfd"
-    result = server("start", extra={"MOCK_OLLAMA_RUNNING": "false", "OLLAMA_SAFE_GPU": "none"})
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
+    has_gpu = os.path.exists("/dev/kfd") and os.path.isdir("/dev/dri")
+    assert ("/dev/kfd" in lines and "/dev/dri" in lines) == has_gpu, "GPU devices only when present"
+    if not has_gpu:
+        assert "CPU" in result.stderr
+    assert not any(l.startswith("/dev/") and l not in ("/dev/kfd", "/dev/dri") for l in lines)
     nets = [lines[i + 1] for i, l in enumerate(lines) if l == "--network"]
     assert nets == ["agent-ollama"], ("server is offline by default", nets)
     for value in ("--detach", "ollama-server", "ollama-safe-server", "--read-only", "--cap-drop",
                   "OLLAMA_HOST=0.0.0.0:11434", "OLLAMA_CONTEXT_LENGTH=32768",
+                  "OLLAMA_FLASH_ATTENTION=1", "OLLAMA_KV_CACHE_TYPE=q8_0",
                   "type=volume,source=ollama-safe-models,target=/root/.ollama"):
         assert value in lines, ("server", value)
-    assert "--publish" not in lines and not any("/dev/" in l for l in lines)
-    assert "already running" in server("start", extra={"OLLAMA_SAFE_GPU": "none"}).stdout
-    for bad in ({"OLLAMA_SAFE_GPU": "nvidia"}, {"OLLAMA_SAFE_GPU": "none", "OLLAMA_SAFE_CONTEXT": "lots"},
-                {"OLLAMA_SAFE_GPU": "none", "OLLAMA_SAFE_SERVER_MEMORY": "16"}):
+    assert "--publish" not in lines
+    assert "already running" in server("start").stdout
+    for bad in ({"OLLAMA_SAFE_CONTEXT": "lots"}, {"OLLAMA_SAFE_SERVER_MEMORY": "16"}):
         assert server("start", extra=dict(bad, MOCK_OLLAMA_RUNNING="false")).returncode != 0, bad
     # pull: online only while downloading, then disconnected again.
-    result = server("pull", "gpt-oss:20b")
+    result = server("pull", "qwen2.5-coder:14b")
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["network", "connect", "agent-safe", "ollama-server",
-                                          "exec", "ollama-server", "ollama", "pull", "gpt-oss:20b"], result.stdout
-    assert server("pull", "gpt-oss:20b", extra={"MOCK_OLLAMA_RUNNING": "false"}).returncode != 0
-    assert server("start", extra={"MOCK_OLLAMA_RUNNING": "false", "OLLAMA_SAFE_GPU": "none",
-                                  "MOCK_DOCKER_VERSION": "24.0.9"}).returncode != 0
+                                          "exec", "ollama-server", "ollama", "pull", "qwen2.5-coder:14b"], result.stdout
+    assert server("pull", "qwen2.5-coder:14b", extra={"MOCK_OLLAMA_RUNNING": "false"}).returncode != 0
+    assert server("start", extra={"MOCK_OLLAMA_RUNNING": "false", "MOCK_DOCKER_VERSION": "24.0.9"}).returncode != 0
     for bad in (("pull",), ("pull", "-x"), ("pull", "a b"), ("bogus",), ("list", "extra")):
         assert server(*bad).returncode != 0, bad
     assert run("claude-safe", base, "server", "start").returncode != 0, "only ollama-safe has a server mode"

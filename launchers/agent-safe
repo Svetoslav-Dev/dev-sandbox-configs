@@ -110,22 +110,17 @@ server_main() {
       [[ $# == 1 ]] || { server_usage; exit 2; }
       if ollama_running; then echo "$ollama_container is already running."; exit 0; fi
       local memory=${OLLAMA_SAFE_SERVER_MEMORY:-16g} context=${OLLAMA_SAFE_CONTEXT:-32768}
-      local gpu=${OLLAMA_SAFE_GPU:-amd} gpu_flags=() dev
+      local gpu=CPU gpu_flags=()
       [[ "$memory" =~ ^[1-9][0-9]*[mg]$ ]] || { echo "OLLAMA_SAFE_SERVER_MEMORY must look like 16g." >&2; exit 1; }
       [[ "$context" =~ ^[1-9][0-9]{2,6}$ ]] || { echo "OLLAMA_SAFE_CONTEXT must be a token count, e.g. 32768." >&2; exit 1; }
-      # Only the server gets GPU devices; agent containers never do.
-      case "$gpu" in
-        amd)
-          for dev in /dev/kfd /dev/dri; do
-            [[ -e "$dev" ]] || { echo "$dev not found: is the amdgpu driver loaded? Use OLLAMA_SAFE_GPU=none for CPU." >&2; exit 1; }
-          done
-          gpu_flags=(--device /dev/kfd --device /dev/dri) ;;
-        vulkan)
-          [[ -d /dev/dri ]] || { echo "/dev/dri not found." >&2; exit 1; }
-          gpu_flags=(--device /dev/dri --env OLLAMA_VULKAN=1) ;;
-        none) ;;
-        *) echo "OLLAMA_SAFE_GPU must be amd, vulkan or none." >&2; exit 1 ;;
-      esac
+      # The AMD GPU is used automatically when its devices exist. Only the
+      # server gets them; agent containers never do.
+      if [[ -c /dev/kfd && -d /dev/dri ]]; then
+        gpu="AMD (ROCm)"
+        gpu_flags=(--device /dev/kfd --device /dev/dri)
+      else
+        echo "No AMD GPU devices (/dev/kfd, /dev/dri) found; the server will run on the CPU (slow)." >&2
+      fi
       require_docker_26
       setup_networks
       # Offline: internal network only. `server pull` connects it to the
@@ -137,9 +132,10 @@ server_main() {
         --network agent-ollama \
         --env OLLAMA_HOST=0.0.0.0:11434 --env OLLAMA_CONTEXT_LENGTH="$context" \
         --env OLLAMA_KEEP_ALIVE=30m \
+        --env OLLAMA_FLASH_ATTENTION=1 --env OLLAMA_KV_CACHE_TYPE=q8_0 \
         "${gpu_flags[@]}" \
         --mount "type=volume,source=$ollama_volume,target=/root/.ollama" "$ollama_image"
-      echo "$ollama_container started (GPU: $gpu). Check with: ollama-safe server status"
+      echo "$ollama_container started (running on: $gpu). Check with: ollama-safe server status"
       ;;
     stop)
       [[ $# == 1 ]] || { server_usage; exit 2; }
@@ -230,9 +226,9 @@ if [[ "$name" == ollama-safe ]]; then
   if ! ollama_running; then
     echo "The local model server is not running. Start it with: ollama-safe server start" >&2; exit 1
   fi
-  model=${OLLAMA_SAFE_MODEL:-gpt-oss:20b}
+  model=${OLLAMA_SAFE_MODEL:-qwen2.5-coder:14b}
   if [[ ! "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]; then
-    echo "OLLAMA_SAFE_MODEL must be an Ollama model name such as gpt-oss:20b." >&2; exit 1
+    echo "OLLAMA_SAFE_MODEL must be an Ollama model name such as qwen2.5-coder:14b." >&2; exit 1
   fi
   # Aider talks only to the local model server (internal network); internet is
   # LAN-filtered like the other agents, for packages and Git.
