@@ -16,11 +16,37 @@ if ! docker info --format '{{json .SecurityOptions}}' | grep -q '"name=rootless"
 fi
 name=$(basename "$0")
 case "$name" in
-  chatgpt-safe) image=chatgpt-safe-dev; home=/home/codex; volume=chatgpt-safe-shared-home ;;
-  claude-safe) image=claude-safe-php:2; home=/home/claude; volume=claude-safe-php-home ;;
-  claude-desktop) image=claude-safe-desktop; home=/home/claude; volume=claude-safe-desktop-home ;;
+  chatgpt-safe) image=chatgpt-safe-dev; vm_image=chatgpt-safe-dev-vm; home=/home/codex; volume=chatgpt-safe-shared-home ;;
+  claude-safe) image=claude-safe-php:2; vm_image=claude-safe-php-vm:2; home=/home/claude; volume=claude-safe-php-home ;;
+  claude-desktop) image=claude-safe-desktop; vm_image=claude-safe-desktop-vm; home=/home/claude; volume=claude-safe-desktop-home ;;
   *) echo "Unknown launcher name '$name'; install as chatgpt-safe, claude-safe or claude-desktop." >&2; exit 1 ;;
 esac
+memory=4g
+pids=512
+vm_flags=()
+# Opt-in VM mode (AGENT_SAFE_VM=1): QEMU image, a persistent disk volume for this
+# project at /vm, and more memory for guests. /dev/kvm needs a second opt-in.
+if [[ "${AGENT_SAFE_VM:-0}" == 1 ]]; then
+  image=$vm_image
+  memory=${AGENT_SAFE_VM_MEMORY:-12g}
+  if [[ ! "$memory" =~ ^[1-9][0-9]*[mg]$ ]]; then
+    echo "AGENT_SAFE_VM_MEMORY must look like 8192m or 16g." >&2; exit 1
+  fi
+  pids=2048
+  slug=${project##*/}
+  slug=${slug//[^A-Za-z0-9_.-]/-}
+  slug=${slug:0:40}
+  hash=$(printf '%s' "$project" | sha256sum | cut -c1-8)
+  vm_flags+=(--mount "type=volume,source=$name-vm-$slug-$hash,target=/vm")
+  if [[ "${AGENT_SAFE_KVM:-0}" == 1 ]]; then
+    if [[ ! -c /dev/kvm || ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+      echo "AGENT_SAFE_KVM=1 needs /dev/kvm readable and writable by $(id -un)." >&2; exit 1
+    fi
+    vm_flags+=(--device /dev/kvm)
+  fi
+elif [[ "${AGENT_SAFE_KVM:-0}" == 1 ]]; then
+  echo "AGENT_SAFE_KVM=1 only applies together with AGENT_SAFE_VM=1." >&2; exit 1
+fi
 # Codex supports a device-code login; normal sessions do not repeat it.
 if [[ "$name" == chatgpt-safe && "${1:-}" == login ]]; then
   shift
@@ -36,7 +62,8 @@ if [[ -t 0 && -t 1 ]]; then tty_flags+=(-t); fi
 # that unpack and run helpers there. /workspace and $home are executable anyway.
 exec docker run --rm "${tty_flags[@]}" --cap-drop ALL --security-opt no-new-privileges \
   --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
-  --memory 4g --pids-limit 512 \
+  --memory "$memory" --pids-limit "$pids" \
   --mount "type=bind,source=$project,target=/workspace" \
   --mount "type=volume,source=$volume,target=$home" \
+  "${vm_flags[@]}" \
   --workdir /workspace "$image" "$@"

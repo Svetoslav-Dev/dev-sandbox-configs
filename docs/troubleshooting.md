@@ -33,6 +33,13 @@ The images disable Claude Code's auto-updater because the container filesystem i
 
 The Rust toolchain lives in the read-only image, so `rustup` cannot install another toolchain, target or component at runtime, and a project `rust-toolchain.toml` requesting one will fail. Add what you need to `docker/claude-desktop/Dockerfile` (for example `RUN rustup target add <target>`) and rebuild. Cargo's registry and Git caches are kept in the home volume.
 
+## VM mode
+
+- `Unable to find image '...-vm'`: build the VM layer for that launcher; see the [VM mode guide](vm.md).
+- `AGENT_SAFE_KVM=1 needs /dev/kvm ...`: your user cannot open `/dev/kvm`. Run without `AGENT_SAFE_KVM` (software emulation), or review the device permissions yourself.
+- Guest killed or the container exits under load: the guest's `--mem` plus the agent must fit `AGENT_SAFE_VM_MEMORY` (default `12g`).
+- `mount: permission denied`: expected. Use `debugfs`, `mtools`, `mkfs.ext4 -d` or `xorriso`, as listed in the VM guide.
+
 ## Permission denied when running the launcher
 
 ```bash

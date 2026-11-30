@@ -26,6 +26,8 @@ docker build -t chatgpt-safe-dev docker/chatgpt-dev
 docker image ls
 ```
 
+For optional VM mode (QEMU for OS testing), also build the `-vm` layers described in the [VM mode guide](vm.md).
+
 These tags are examples; use the exact tag required by each launcher. Review base images and build steps, and keep credentials out of build contexts.
 
 ## Install and launch

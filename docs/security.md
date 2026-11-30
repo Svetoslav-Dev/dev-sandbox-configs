@@ -10,6 +10,7 @@ This repository contains **configuration examples**, not a guarantee of safe con
 - Dropped Linux capabilities and `no-new-privileges`.
 - Read-only image filesystem with intentional writable mounts and temporary filesystems.
 - Memory and process limits.
+- Optional VM mode runs QEMU inside the same container. It adds a per-project disk volume at `/vm` and higher limits. `/dev/kvm` is passed only with a second opt-in (`AGENT_SAFE_KVM=1`) and exposes the host kernel's KVM interface to the agent. Agents never get the Docker socket or libvirt.
 
 ## Trust boundaries to check
 
