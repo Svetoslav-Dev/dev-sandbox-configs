@@ -2,29 +2,28 @@
 
 `ollama-safe` is a third agent launcher, alongside `chatgpt-safe` and `claude-safe`. It runs [OpenCode](https://opencode.ai), an open-source (MIT) autonomous coding agent similar to Claude Code, against models served **locally** by Ollama on your GPU. No OpenAI or Anthropic software is in its image, it needs no account, and it keeps working when the Anthropic and OpenAI services are down. It uses the same sandbox as the other agents: one project folder, read-only image, dropped capabilities, hidden secret files, and optional [VM mode](vm.md).
 
-**Privacy is enforced by the network, not by trusting the agent.** The agent container is only on an internal network. It reaches the model server directly, and everything else goes through an **allowlist proxy** that forwards only to package registries and Git hosts. OpenCode's own services, model catalogs, AI vendors, analytics endpoints and everything else are refused, so your code and prompts stay on your machine. The model server is offline except while you run `ollama-safe server pull`.
+**The model runs on your machine.** Prompts and code go to the local Ollama server, not to an AI vendor. The agent otherwise has the same network access as `claude-safe` and `chatgpt-safe`: internet (to install packages, clone repositories and so on), but not your LAN. The model server itself has no internet access except while you run `ollama-safe server pull`.
 
 ```text
  ┌ ollama-safe agent (OpenCode) ───┐   agent-ollama (internal)   ┌ ollama-server ───────────────┐
  │ /workspace = this project only  │──────────────────────────>  │ Ollama ROCm, :11434          │
- │ no GPU, no login, no ports      │                             │ GPU devices, models volume   │
+ │ no GPU, no login                │                             │ GPU devices, models volume   │
  └───────────────┬─────────────────┘                             └──────────────┬───────────────┘
-                 │ HTTP(S)_PROXY                              only during `server pull` v
-                 v                                                  registry.ollama.ai yes  LAN no
- ┌ agent-proxy (allowlist) ────────┐
- │ unprivileged, read-only         │──> npm, PyPI, Packagist, crates.io, GitHub, GitLab, Debian yes
- └─────────────────────────────────┘──> opencode.ai, models.dev, AI vendors, anything else  no
-                                         your LAN  no (LAN filter)
+                 │ agent-safe (LAN filter)                                      v only during `server pull`
+                 v                                                      registry.ollama.ai yes  LAN no
+          internet yes   your LAN no
 ```
 
+Because the agent has internet access, keeping your code private depends on the agent behaving, as with the other two agents. OpenCode's sharing, updates, web search and web fetch are turned off in its locked config (below), but a misbehaving model or a prompt injection in a project file could still send data out with a command such as `curl`. The difference from `claude-safe` and `chatgpt-safe` is that nothing is sent to a vendor *by design*.
+
 - **Policy the project cannot change:** OpenCode's settings live in its *system* config, `/etc/opencode/opencode.json` in the read-only image, which project files cannot override. Updates are off (`"update": "disable"`), session sharing is off (`"share": "disabled"`), web search and web fetch are denied, and access outside `/workspace` is denied. Editing files and running commands inside the sandbox is allowed, because the container is the security boundary.
-- **GPU access is limited to the model server.** The agent and the proxy never get a GPU device.
-- **No ports on your machine.** Neither the server nor the proxy publishes ports. `claude-safe` and `chatgpt-safe` cannot reach either of them.
+- **GPU access is limited to the model server.** The agent never gets a GPU device.
+- **The model server is private.** It publishes no ports, and only `ollama-safe` agents can reach it. `claude-safe` and `chatgpt-safe` cannot.
 - **The agent stores no credentials.** Its home volume, `ollama-safe-home`, holds OpenCode's settings and session history only.
 
 ## Setup on Debian
 
-These steps are for Debian 12 (bookworm) and Debian 13 (trixie) with an AMD GPU. At the end you will have the GPU model server, the allowlist proxy and the `ollama-safe` command, all running under **rootless Docker** as your normal user.
+These steps are for Debian 12 (bookworm) and Debian 13 (trixie) with an AMD GPU. At the end you will have the GPU model server and the `ollama-safe` command, all running under **rootless Docker** as your normal user.
 
 Steps marked **(admin)** change system configuration and need `sudo`. Review them before running; nothing in this repository runs them for you. At any point, `scripts/ollama-safe-check` shows what is still missing, without changing anything.
 
@@ -127,14 +126,13 @@ cd ~/dev-sandbox-configs
 mkdir -p ~/Desktop/Projects          # default projects root (or set PROJECTS_ROOT)
 ```
 
-### 5. Build the three images
+### 5. Build the two images
 
 Run these from the repository root as your normal user. The images and the default model need roughly 40 GB of disk under `~/.local/share/docker`.
 
 ```bash
 docker build -t ollama-safe-server -f docker/ollama-safe-agent/Dockerfile.server docker/ollama-safe-agent  # Ollama with ROCm (AMD GPU)
-docker build -t agent-safe-proxy   docker/egress-proxy        # allowlist proxy
-docker build -t ollama-safe-agent  docker/ollama-safe-agent   # OpenCode with the local-only policy
+docker build -t ollama-safe-agent  docker/ollama-safe-agent   # OpenCode with its locked config
 ```
 
 - **Repeatable builds:** pin the versions once a combination works, for example `--build-arg OLLAMA_TAG=<version>-rocm` and `--build-arg OPENCODE_VERSION=<version>`.
@@ -148,12 +146,12 @@ mkdir -p ~/.local/bin
 install -m 700 launchers/agent-safe ~/.local/bin/ollama-safe
 ```
 
-Debian's default `~/.profile` adds `~/.local/bin` to `PATH` when that directory exists, so log out and back in once if `ollama-safe` is not found. Then run `scripts/ollama-safe-check`; it should report no failures.
+To run `ollama-safe` from any folder, `~/.local/bin` must be on your `PATH`. See [Run the commands from anywhere](installation.md#run-the-commands-from-anywhere). Then run `scripts/ollama-safe-check`; it should report no failures.
 
 ### 7. Start the server and download the model
 
 ```bash
-ollama-safe server start                 # model server + allowlist proxy
+ollama-safe server start                 # model server
 ollama-safe server status                # look for "rocm" in the GPU lines
 ollama-safe server pull qwen3.6:35b      # ~23 GB, the only time the server goes online
 ```
@@ -169,7 +167,7 @@ ollama-safe exec "create a small Python CLI that prints the date, with a test, a
 git log --oneline
 ```
 
-Work through the `ollama-safe` items of the [validation checklist](validation.md). They confirm that the agent reaches package registries but not `opencode.ai`, AI vendors or your LAN.
+Work through the `ollama-safe` items of the [validation checklist](validation.md). They confirm that the agent reaches the model server and the internet but not your LAN.
 
 ### 9. Optional: start automatically
 
@@ -179,7 +177,7 @@ The containers are removed when Docker stops, for example after a reboot. To sta
 mkdir -p ~/.config/systemd/user
 cat > ~/.config/systemd/user/ollama-safe.service <<'EOF'
 [Unit]
-Description=ollama-safe model server and allowlist proxy
+Description=ollama-safe model server
 After=docker.service
 Requires=docker.service
 
@@ -202,7 +200,7 @@ With lingering enabled (step 2), this runs at boot without anyone logging in.
 ## Everyday use
 
 ```bash
-ollama-safe server start          # model server + allowlist proxy (if not started at boot)
+ollama-safe server start          # model server (if not started at boot)
 cd ~/Desktop/Projects/myapp
 ollama-safe                                   # interactive OpenCode session
 ollama-safe exec "add tests for the parser"   # one-shot task (opencode run), then exit
@@ -218,23 +216,7 @@ ollama-safe server status | list | ps | pull MODEL | run MODEL | stop
 | `OLLAMA_SAFE_SERVER_MEMORY` | `24g` | RAM limit for the server container; holds the part of the model that does not fit on the GPU |
 | `OLLAMA_SAFE_GIT_NAME` / `OLLAMA_SAFE_GIT_EMAIL` | your host Git identity | Author of the agent's commits |
 
-`AGENT_SAFE_SHOW`, `AGENT_SAFE_VM` and `AGENT_SAFE_KVM` work as for the other agents. `AGENT_SAFE_PORTS` is refused, because the agent is only on an internal network. Pull models with `ollama-safe server pull` before a session; the server is offline otherwise.
-
-### The allowlist
-
-The built-in list, in `docker/egress-proxy/allowlist`, allows these package registries and Git hosts:
-
-- **JavaScript:** npm, Yarn, Node.js downloads
-- **Python:** PyPI
-- **PHP:** Packagist
-- **Rust:** crates.io, rustup
-- **Go:** the Go module proxy
-- **Git hosts:** GitHub (including raw content), GitLab, Bitbucket
-- **Debian:** Debian mirrors
-
-To change it, copy that file to `~/.config/agent-safe/proxy-allowlist`, edit it (one extended regular expression per host, e.g. `(^|\.)example\.org$`), then run `ollama-safe server stop` and `ollama-safe server start`. Your file **replaces** the built-in list. Keep `^ollama-server$` in it. Refused requests appear in `docker logs agent-proxy`. Only tools that honour the standard `HTTP(S)_PROXY` variables (npm, pip, Composer, Cargo, Git over HTTPS, curl) can reach the internet. Anything else fails, which is intended.
-
-Allowing GitHub means the agent could, in principle, upload content to GitHub. It has no GitHub credentials, so it cannot push to your repositories. Remove hosts you do not need.
+`AGENT_SAFE_SHOW`, `AGENT_SAFE_PORTS`, `AGENT_SAFE_VM` and `AGENT_SAFE_KVM` work as for the other agents. Pull models with `ollama-safe server pull` before a session; the server is offline otherwise.
 
 ### Working with OpenCode
 
@@ -242,7 +224,7 @@ OpenCode works like Claude Code: it explores the repository, edits files, runs c
 
 - **Commits:** ask it to commit when you are happy, or include "commit when done" in the task. Commits use your host Git identity (override with `OLLAMA_SAFE_GIT_NAME`/`OLLAMA_SAFE_GIT_EMAIL`; the fallback is `ollama-safe <ollama-safe@localhost>`).
 - **Commit guard:** a guard hook refuses any commit that includes a file the launcher hid. Such files appear empty inside the sandbox, so committing them would wipe your real content. The project's own `pre-commit` hook still runs after the guard. The guard protects against mistakes, not deliberate bypasses (`git commit --no-verify`).
-- **No pushing:** the container has no Git credentials. Review the changes and push them yourself.
+- **No pushing:** the container has no Git credentials. Review the changes and push them yourself. It can still clone and download public code.
 - **More commands:** see `opencode --help` inside a session.
 
 ## Choosing a model
@@ -283,8 +265,10 @@ Run `scripts/ollama-safe-check` first, then see the `ollama-safe` section in [tr
 
 ## Not tested yet
 
-The images, ROCm detection of the GPU, GPU access under rootless Docker, OpenCode's Ollama configuration (`providers.ollama.settings.baseURL`, `{env:...}` substitution in the system config) and its behaviour when its own services are unreachable, the tinyproxy allowlist (`FilterType ere`) and proxy support in each tool, and the internal-network and pull-time connect/disconnect setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
+The images, ROCm detection of the GPU, GPU access under rootless Docker, OpenCode's Ollama configuration (`providers.ollama.settings.baseURL`, `{env:...}` substitution in the system config) and the two-network and pull-time connect/disconnect setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
 
 ## Upgrading from the old `scripts/ollama-safe`
 
 The server commands moved from `scripts/ollama-safe build|start|...` to `ollama-safe server ...`, and the image is now `ollama-safe-server` (built by hand as shown above). The container is now called `ollama-server`, so stop an old one with `docker stop ollama-safe`. Downloaded models stay in the same `ollama-safe-models` volume.
+
+If you used the earlier allowlist proxy, remove it: `docker stop agent-proxy` and `docker image rm agent-safe-proxy`. A `~/.config/agent-safe/proxy-allowlist` file is no longer used.

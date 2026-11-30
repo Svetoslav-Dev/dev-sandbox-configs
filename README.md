@@ -26,6 +26,8 @@ docker build -t chatgpt-safe-dev  docker/chatgpt-safe-agent
 mkdir -p ~/.local/bin
 install -m 700 launchers/agent-safe ~/.local/bin/claude-safe    # one script, installed
 install -m 700 launchers/agent-safe ~/.local/bin/chatgpt-safe   # under each name
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc     # once: run them from any folder
+source ~/.bashrc                                               # reload in this terminal
 
 mkdir -p ~/Desktop/Projects/myapp && cd ~/Desktop/Projects/myapp
 claude-safe                      # sign in once; the login is kept in a Docker volume
@@ -127,7 +129,7 @@ Every launch puts four layers between the agent and your machine:
 ### What the agent can still reach
 
 - **Inside its container:** anything it starts there is reachable on `localhost`, such as `php artisan serve`, `npm run dev`, a test database process, or a VM guest.
-- **From your browser:** to open a dev server it runs, publish the port to `127.0.0.1` only, for example `AGENT_SAFE_PORTS=8000,5173 claude-safe`, then open `http://localhost:8000`. The server inside the container must listen on `0.0.0.0`. This is not available for `ollama-safe`.
+- **From your browser:** to open a dev server it runs, publish the port to `127.0.0.1` only, for example `AGENT_SAFE_PORTS=8000,5173 claude-safe`, then open `http://localhost:8000`. The server inside the container must listen on `0.0.0.0`.
 - **Hidden files:** to give the agent one specific hidden file for a session, set `AGENT_SAFE_SHOW=".env.testing"` (colon-separated). To hide more files or folders, list them in `.agent-safe-hide` in the project. That file can add hides but never remove them.
 
 ```text
@@ -141,7 +143,7 @@ Every launch puts four layers between the agent and your machine:
 ### What this does *not* protect against
 
 - **The project itself:** the agent can read and change everything in the mounted project except the hidden files. Hiding is pattern-based, so secrets in ordinary files or in Git history are not detected.
-- **Uploads:** agents with internet access can send project contents out. `ollama-safe` is limited to its allowlist.
+- **Uploads:** agents with internet access can send project contents out, including `ollama-safe` (whose model runs locally, but which can still reach the internet).
 - **IPv6:** the LAN filter covers IPv4, so the agent network refuses to start if IPv6 is enabled on it.
 - **Container escapes:** a kernel or container-runtime vulnerability could still allow an escape. Rootless mode limits that to your user account.
 
@@ -172,7 +174,7 @@ See the [VM mode guide](docs/vm.md) for building the VM images, disk space, KVM 
 
 When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous coding agent backed by open models running on your own GPU, for example a 16 GB AMD card through ROCm. It needs no account. The agent is [OpenCode](https://opencode.ai), an open-source agent similar to Claude Code, locked to a policy the project cannot change. The default model is `qwen3.6:35b`.
 
-**Privacy is enforced by the network, not by trusting the agent.** The agent sits on an internal network with the model server. Its only way out is an allowlist proxy that reaches package registries and Git hosts, never AI vendors or OpenCode's own services. The model server is the only container with the GPU, and it goes online only while you run `ollama-safe server pull`.
+**Your prompts and code go to a model on your own GPU, not to an AI vendor.** The agent otherwise has the same internet access and LAN filter as the other two agents. The model server is the only container with the GPU, it is reachable only by `ollama-safe` agents, and it goes online only while you run `ollama-safe server pull`.
 
 ```text
  ollama-safe server start                      cd ~/Desktop/Projects/myapp && ollama-safe
@@ -182,14 +184,11 @@ When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous c
  │ Ollama + ROCm, GPU devices │<─────────────────────────│ OpenCode, /workspace only    │
  │ models volume              │                          │ no GPU, no login             │
  └────────────┬───────────────┘                          └──────────────┬───────────────┘
-              v only during `server pull`                               v HTTP(S)_PROXY
-        registry yes  LAN no                             ┌ agent-proxy (allowlist) ─────┐
-                                                         │ registries, Git hosts yes    │
-                                                         │ AI vendors, anything else no │
-                                                         └──────────────────────────────┘
+              v only during `server pull`                               v agent-safe (LAN filter)
+        registry yes  LAN no                                    internet yes   your LAN no
 ```
 
-The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, model choice, the allowlist and settings. `scripts/ollama-safe-check` shows what is still missing.
+The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, model choice and settings. `scripts/ollama-safe-check` shows what is still missing.
 
 ## Documentation
 
@@ -200,7 +199,7 @@ The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, mod
 | [Authentication](docs/authentication.md) | How logins persist in Docker volumes, and the sharing trade-off |
 | [Security](docs/security.md) | Intended controls and trust boundaries |
 | [VM mode](docs/vm.md) | QEMU, `vmctl`, disk space, KVM |
-| [ollama-safe](docs/ollama.md) | Local agent: Debian setup, model server, allowlist proxy, model choice |
+| [ollama-safe](docs/ollama.md) | Local agent: Debian setup, model server, model choice |
 | [Validation](docs/validation.md) | Checklist for testing on a real host |
 | [Troubleshooting](docs/troubleshooting.md) | Known errors and safe diagnostics |
 

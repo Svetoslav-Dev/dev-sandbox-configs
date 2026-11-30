@@ -25,7 +25,7 @@ docker build -t chatgpt-safe-dev docker/chatgpt-safe-agent
 docker image ls
 ```
 
-For optional VM mode (QEMU for OS testing), also build the `-vm` layers described in the [VM mode guide](vm.md). For the local GPU agent, build `ollama-safe-server`, `agent-safe-proxy` and `ollama-safe-agent` as described in the [ollama-safe guide](ollama.md).
+For optional VM mode (QEMU for OS testing), also build the `-vm` layers described in the [VM mode guide](vm.md). For the local GPU agent, build `ollama-safe-server` and `ollama-safe-agent` as described in the [ollama-safe guide](ollama.md).
 
 These tags are examples; use the exact tag required by each launcher. Review base images and build steps, and keep credentials out of build contexts.
 
@@ -38,7 +38,39 @@ mkdir -p "$HOME/.local/bin"
 install -m 700 launchers/agent-safe "$HOME/.local/bin/chatgpt-safe"
 ```
 
-This overwrites an existing launcher with the same name, so preserve it first if needed. All launchers are the one script `launchers/agent-safe`, installed under different names; the installed name selects the image and home volume. Use exactly the names `chatgpt-safe`, `claude-safe` and `ollama-safe`. If desired, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`, then run `source ~/.bashrc` or open a new terminal. Start the launcher from a project subdirectory permitted by its actual rules. Check its supported login and status commands before using them.
+This overwrites an existing launcher with the same name, so preserve it first if needed. All launchers are the one script `launchers/agent-safe`, installed under different names; the installed name selects the image and home volume. Use exactly the names `chatgpt-safe`, `claude-safe` and `ollama-safe`. To start them from any folder, see the next section. Start the launcher from a project subdirectory permitted by its actual rules. Check its supported login and status commands before using them.
+
+## Run the commands from anywhere
+
+Install each launcher you use into `~/.local/bin`:
+
+```bash
+mkdir -p ~/.local/bin
+install -m 700 launchers/agent-safe ~/.local/bin/claude-safe
+install -m 700 launchers/agent-safe ~/.local/bin/chatgpt-safe
+install -m 700 launchers/agent-safe ~/.local/bin/ollama-safe
+```
+
+Add `~/.local/bin` to your `PATH` in `~/.bashrc`, once. The `grep` keeps the line from being added twice if you run this again:
+
+```bash
+grep -qxF 'export PATH="$HOME/.local/bin:$PATH"' ~/.bashrc \
+  || echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+```
+
+Reload `~/.bashrc` in the terminal you have open. New terminals load it automatically:
+
+```bash
+source ~/.bashrc
+```
+
+Check that all three are found:
+
+```bash
+type -a claude-safe chatgpt-safe ollama-safe
+```
+
+Aliases are not needed. After updating the repository (`git pull`), run the `install` commands again so the installed copies match.
 
 A persistent login needs a writable, consistently mounted named volume; an alias does not save login. A shared authentication volume lets containers for all projects using it read those credentials. Separate volumes offer more separation and require separate sign-ins. Sessions can expire. See [authentication](authentication.md), [security](security.md), and [troubleshooting](troubleshooting.md).
 

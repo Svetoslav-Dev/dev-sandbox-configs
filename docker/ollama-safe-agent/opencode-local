@@ -1,6 +1,6 @@
 #!/bin/sh
 # Starts OpenCode against the local Ollama server. The launcher sets
-# OPENCODE_MODEL (ollama/<model>), OLLAMA_BASE_URL and the proxy variables.
+# OPENCODE_MODEL (ollama/<model>) and OLLAMA_BASE_URL.
 #   ollama-safe                    interactive session
 #   ollama-safe exec "task ..."    one-shot task, then exit
 #   ollama-safe [opencode args]    anything else is passed to opencode

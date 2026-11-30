@@ -12,7 +12,7 @@ name=$(basename "$0")
 # --- Networks and LAN filter (shared by agents and the model server) --------
 # agent-safe:   internet access, no traffic between containers, LAN rejected.
 # agent-ollama: internal only (no internet); links ollama-safe agents to the
-#               model server and nothing else.
+#               model server, which has no other network.
 # Rules are (re)applied inside rootless Docker's own network namespace on every
 # launch (no host root needed). Any failure refuses the launch.
 ensure_network() {  # name internal(0|1) -> prints the single IPv4 subnet
@@ -87,40 +87,16 @@ setup_networks() {
 ollama_container=ollama-server
 ollama_image=ollama-safe-server
 ollama_volume=ollama-safe-models
-proxy_container=agent-proxy
-proxy_image=agent-safe-proxy
 container_running() {
   [[ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" == true ]]
 }
 ollama_running() { container_running "$ollama_container"; }
-# Allowlist proxy: the only way out for ollama-safe agents. It sits on the
-# internal network (reachable by agents) and on agent-safe (internet, LAN
-# filtered), and forwards only to hosts in its allowlist. A user allowlist at
-# ~/.config/agent-safe/proxy-allowlist replaces the built-in one.
-start_proxy() {
-  container_running "$proxy_container" && return 0
-  local allow_flags=() allow_file label=built-in
-  allow_file=${XDG_CONFIG_HOME:-"$HOME/.config"}/agent-safe/proxy-allowlist
-  if [[ -e "$allow_file" ]]; then
-    if [[ -L "$allow_file" || ! -f "$allow_file" ]]; then
-      echo "$allow_file must be a regular file." >&2; exit 1
-    fi
-    allow_flags=(--mount "type=bind,source=$allow_file,target=/etc/tinyproxy/allowlist,readonly")
-    label=$allow_file
-  fi
-  docker run --detach --rm --name "$proxy_container" --cap-drop ALL \
-    --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,nosuid,nodev,size=16m \
-    --memory 256m --memory-swap 256m --pids-limit 128 \
-    --network agent-safe --network agent-ollama \
-    "${allow_flags[@]}" "$proxy_image"
-  echo "$proxy_container started (allowlist: $label)."
-}
 server_usage() {
   echo "Usage: ollama-safe server start | stop | status | list | ps | pull MODEL | run MODEL" >&2
 }
-# The local setup is offline. Docker 26+ no longer forwards external DNS
+# The model server is offline. Docker 26+ no longer forwards external DNS
 # lookups for containers that are only on internal networks, which closes DNS
-# as a way to leak data; refuse older engines.
+# as a way for the server to reach out; refuse older engines.
 require_docker_26() {
   local version
   version=$(docker version -f '{{.Server.Version}}' 2>/dev/null) || version=""
@@ -135,7 +111,6 @@ server_main() {
       [[ $# == 1 ]] || { server_usage; exit 2; }
       if ollama_running; then
         echo "$ollama_container is already running."
-        require_docker_26; setup_networks; start_proxy
         exit 0
       fi
       local memory=${OLLAMA_SAFE_SERVER_MEMORY:-24g} context=${OLLAMA_SAFE_CONTEXT:-32768}
@@ -165,20 +140,14 @@ server_main() {
         "${gpu_flags[@]}" \
         --mount "type=volume,source=$ollama_volume,target=/root/.ollama" "$ollama_image"
       echo "$ollama_container started (running on: $gpu). Check with: ollama-safe server status"
-      start_proxy
       ;;
     stop)
       [[ $# == 1 ]] || { server_usage; exit 2; }
-      local rc=0
-      docker stop "$proxy_container" >/dev/null 2>&1 || true
-      docker stop "$ollama_container" || rc=$?
-      exit "$rc"
+      exec docker stop "$ollama_container"
       ;;
     status)
       [[ $# == 1 ]] || { server_usage; exit 2; }
       if ! ollama_running; then echo "$ollama_container is not running."; exit 1; fi
-      if container_running "$proxy_container"; then echo "$proxy_container (allowlist proxy) is running."
-      else echo "$proxy_container (allowlist proxy) is NOT running; run: ollama-safe server start"; fi
       echo "$ollama_container is running. GPU detection from its log:"
       docker logs "$ollama_container" 2>&1 | grep -E 'inference compute|no compatible GPUs|amdgpu' | tail -n 5 || true
       docker exec "$ollama_container" ollama ps
@@ -257,27 +226,19 @@ setup_networks
 net_flags=(--network agent-safe)
 agent_env=()
 if [[ "$name" == ollama-safe ]]; then
-  if ! ollama_running || ! container_running "$proxy_container"; then
-    echo "The local model server or allowlist proxy is not running. Start them with: ollama-safe server start" >&2; exit 1
+  if ! ollama_running; then
+    echo "The local model server is not running. Start it with: ollama-safe server start" >&2; exit 1
   fi
   model=${OLLAMA_SAFE_MODEL:-qwen3.6:35b}
   if [[ ! "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]; then
     echo "OLLAMA_SAFE_MODEL must be an Ollama model name such as qwen3.6:35b." >&2; exit 1
   fi
-  # OpenCode sits on the internal network only: it reaches the model server
-  # directly and everything else through the allowlist proxy (package
-  # registries, Git hosts). AI vendors and OpenCode's own services are not on
-  # the list, so nothing about your work leaves the machine except downloads.
+  # OpenCode gets the same internet access as the other agents (agent-safe,
+  # LAN filtered) and also joins the internal network to reach the model
+  # server. The model runs locally; nothing restricts which sites it can reach.
   require_docker_26
-  if [[ -n "${AGENT_SAFE_PORTS:-}" ]]; then
-    echo "AGENT_SAFE_PORTS is not available for ollama-safe: it is only on an internal network." >&2; exit 1
-  fi
-  net_flags=(--network agent-ollama)
-  proxy_url="http://$proxy_container:8888"
-  no_proxy="$ollama_container,localhost,127.0.0.1"
-  agent_env=(--env "OPENCODE_MODEL=ollama/$model" --env "OLLAMA_BASE_URL=http://$ollama_container:11434/v1"
-             --env "HTTP_PROXY=$proxy_url" --env "HTTPS_PROXY=$proxy_url" --env "http_proxy=$proxy_url"
-             --env "https_proxy=$proxy_url" --env "NO_PROXY=$no_proxy" --env "no_proxy=$no_proxy")
+  net_flags=(--network agent-safe --network agent-ollama)
+  agent_env=(--env "OPENCODE_MODEL=ollama/$model" --env "OLLAMA_BASE_URL=http://$ollama_container:11434/v1")
   # Git identity for the agent's commits (no ~/.gitconfig in the container):
   # your host identity, or OLLAMA_SAFE_GIT_NAME / OLLAMA_SAFE_GIT_EMAIL. The
   # hook path adds a guard against committing hidden (emptied) secret files.
