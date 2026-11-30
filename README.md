@@ -24,8 +24,8 @@ Requires rootless Docker; see the [Linux installation guide](docs/installation.m
 docker build -t claude-safe-php:2 docker/claude-php          # build the images you need
 docker build -t chatgpt-safe-dev  docker/chatgpt-dev
 mkdir -p ~/.local/bin
-install -m 700 launchers/claude-safe  ~/.local/bin/claude-safe
-install -m 700 launchers/chatgpt-safe ~/.local/bin/chatgpt-safe
+install -m 700 launchers/agent-safe ~/.local/bin/claude-safe    # one script, installed
+install -m 700 launchers/agent-safe ~/.local/bin/chatgpt-safe   # under each name
 
 mkdir -p ~/Desktop/Projects/myapp && cd ~/Desktop/Projects/myapp
 claude-safe                      # sign in once; the login is kept in a Docker volume

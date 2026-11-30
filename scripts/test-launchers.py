@@ -39,8 +39,19 @@ esac
     env = dict(os.environ, PATH=f"{base}:{os.environ['PATH']}", PROJECTS_ROOT=str(root), GIT_CONFIG_GLOBAL="/dev/null",
                XDG_RUNTIME_DIR=str(runtime), MOCK_LOG=str(log))
 
+    # Install copies of the one launcher script under each name, as `install` does.
+    bindir = base / "bin"
+    bindir.mkdir()
+    for launcher_name in ("chatgpt-safe", "claude-safe", "ollama-safe", "agent-safe"):
+        copy = bindir / launcher_name
+        copy.write_bytes((repo / "launchers" / "agent-safe").read_bytes())
+        copy.chmod(0o700)
+
+    def launcher(name):
+        return str(bindir / name)
+
     def run(name, cwd, *args):
-        return subprocess.run([str(repo / "launchers" / name), *args], cwd=cwd,
+        return subprocess.run([launcher(name), *args], cwd=cwd,
                               env=env, text=True, capture_output=True, check=False,
                               stdin=subprocess.DEVNULL)
 
@@ -63,7 +74,7 @@ esac
     escape.symlink_to(outside, target_is_directory=True)
     escaped_env = dict(env, PWD=str(escape))
     for name in ("chatgpt-safe", "claude-safe"):
-        result = subprocess.run([str(repo / "launchers" / name)], cwd=outside,
+        result = subprocess.run([launcher(name)], cwd=outside,
                                 env=escaped_env, text=True, capture_output=True, check=False)
         assert result.returncode != 0, f"{name} accepted a symlink outside the root"
     result = run("chatgpt-safe", project, "login")
@@ -81,7 +92,7 @@ esac
         ("chatgpt-safe", "chatgpt-safe-dev-vm"),
         ("claude-safe", "claude-safe-php-vm:2"),
     ):
-        result = subprocess.run([str(repo / "launchers" / name)], cwd=project, env=vm_env,
+        result = subprocess.run([launcher(name)], cwd=project, env=vm_env,
                                 text=True, capture_output=True, check=False, stdin=subprocess.DEVNULL)
         assert result.returncode == 0, (name, result.stderr)
         lines = result.stdout.splitlines()
@@ -94,7 +105,7 @@ esac
     other = root / "other project"
     other.mkdir()
     def vm_mount(cwd, extra=None):
-        out = subprocess.run([str(repo / "launchers" / "claude-safe")], cwd=cwd, env=dict(vm_env, **(extra or {})),
+        out = subprocess.run([launcher("claude-safe")], cwd=cwd, env=dict(vm_env, **(extra or {})),
                              text=True, capture_output=True, check=False, stdin=subprocess.DEVNULL)
         return out, [line for line in out.stdout.splitlines() if line.endswith(",target=/vm")]
     assert vm_mount(project)[1] == vm_mount(project)[1]
@@ -106,14 +117,14 @@ esac
     for bad in ("20", "lots", "0g", "4g --privileged"):
         assert vm_mount(project, {"AGENT_SAFE_VM_MEMORY": bad})[0].returncode != 0, bad
     # KVM is refused outside VM mode, and refused when /dev/kvm is not usable.
-    assert subprocess.run([str(repo / "launchers" / "claude-safe")], cwd=project, env=dict(env, AGENT_SAFE_KVM="1"),
+    assert subprocess.run([launcher("claude-safe")], cwd=project, env=dict(env, AGENT_SAFE_KVM="1"),
                           capture_output=True, check=False, stdin=subprocess.DEVNULL).returncode != 0
     if not (os.path.exists("/dev/kvm") and os.access("/dev/kvm", os.R_OK | os.W_OK)):
         assert vm_mount(project, {"AGENT_SAFE_KVM": "1"})[0].returncode != 0
 
     # Network: dedicated bridge, LAN filter applied in dockerd's namespace, swap capped.
     def launch(cwd, extra=None, name="claude-safe"):
-        return subprocess.run([str(repo / "launchers" / name)], cwd=cwd, env=dict(env, **(extra or {})),
+        return subprocess.run([launcher(name)], cwd=cwd, env=dict(env, **(extra or {})),
                               text=True, capture_output=True, check=False, stdin=subprocess.DEVNULL)
     result = launch(project)
     lines = result.stdout.splitlines()
@@ -156,16 +167,6 @@ esac
     (demo / "a,b.key").write_text("x")
     assert launch(demo).returncode != 0, "comma in hidden name must refuse"
     assert launch(demo, {"AGENT_SAFE_SHOW": "a,b.key"}).returncode == 0
-    # Installed copies (as made by `install`) must keep working under each name.
-    bindir = base / "bin"
-    bindir.mkdir()
-    for name in ("chatgpt-safe", "claude-safe"):
-        copy = bindir / name
-        copy.write_bytes((repo / "launchers" / name).read_bytes())
-        copy.chmod(0o700)
-        result = subprocess.run([str(copy)], cwd=project, env=env, text=True,
-                                capture_output=True, check=False, stdin=subprocess.DEVNULL)
-        assert result.returncode == 0, (name, result.stderr)
     # ollama-safe agent (OpenCode): internal network only; internet only via the allowlist proxy.
     result = launch(project, name="ollama-safe")
     assert result.returncode == 0, result.stderr
@@ -210,7 +211,7 @@ esac
     assert result.returncode == 0 and "ollama-safe-agent-vm" in result.stdout.splitlines()
     # ollama-safe server: works outside projects; GPU only for the server.
     def server(*args, extra=None):
-        return subprocess.run([str(repo / "launchers" / "ollama-safe"), "server", *args], cwd=base,
+        return subprocess.run([launcher("ollama-safe"), "server", *args], cwd=base,
                               env=dict(env, **(extra or {})), text=True, capture_output=True,
                               check=False, stdin=subprocess.DEVNULL)
     # GPU is detected automatically: AMD devices when present, otherwise CPU.

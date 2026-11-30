@@ -145,7 +145,7 @@ docker build -t ollama-safe-agent  docker/ollama-agent    # OpenCode with the lo
 
 ```bash
 mkdir -p ~/.local/bin
-install -m 700 launchers/ollama-safe ~/.local/bin/ollama-safe
+install -m 700 launchers/agent-safe ~/.local/bin/ollama-safe
 ```
 
 Debian's default `~/.profile` adds `~/.local/bin` to `PATH` when that directory exists, so log out and back in once if `ollama-safe` is not found. Then run `scripts/ollama-safe-check`; it should report no failures.
