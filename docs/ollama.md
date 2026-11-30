@@ -4,7 +4,7 @@
 
 **Privacy is enforced by the network, not by trusting the agent.** The agent container is only on an internal network. It reaches the model server directly, and everything else goes through an **allowlist proxy** that forwards only to package registries and Git hosts. OpenCode's own services, model catalogs, AI vendors, analytics endpoints and everything else are refused, so your code and prompts stay on your machine. The model server is offline except while you run `ollama-safe server pull`.
 
-```
+```text
  ┌ ollama-safe agent (OpenCode) ───┐   agent-ollama (internal)   ┌ ollama-server ───────────────┐
  │ /workspace = this project only  │──────────────────────────►  │ Ollama ROCm, :11434          │
  │ no GPU, no login, no ports      │                             │ GPU devices, models volume   │

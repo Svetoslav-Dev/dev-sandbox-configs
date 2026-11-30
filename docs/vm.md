@@ -11,7 +11,7 @@ VM mode lets an agent boot and test operating systems with QEMU **inside its own
 
 Everything else stays the same: rootless Docker check, one project bind mount at `/workspace`, read-only root filesystem, all capabilities dropped, `no-new-privileges`.
 
-```
+```text
 host (your user)                      rootless Docker container (agent)
 ────────────────                      ──────────────────────────────────────────
 ~/Desktop/Projects/myos ─── bind ───► /workspace   kernel, bootloader, build output

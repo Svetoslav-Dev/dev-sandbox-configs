@@ -45,7 +45,7 @@ Every launch puts four layers between the agent and your machine:
 3. **Minimal mounts.** Only the current project folder and the agent's own login volume. Your home directory, SSH keys, other projects and the Docker socket are never mounted. Inside the project, `.env` files, private keys and credential files are covered by empty read-only files.
 4. **Internet, but no local network.** Agents get their own Docker network. On every launch, firewall rules inside rootless Docker's network namespace reject traffic to your LAN, router, VPN/Tailscale ranges and host services. If the rules can't be applied, the launcher refuses to start.
 
-```
+```text
 ┌──────────────────────────────── Your machine (Debian / WSL2) ────────────────────────────────┐
 │                                                                                              │
 │  real root ── kernel, system files, other users            NOT reachable from containers     │
@@ -85,7 +85,7 @@ Every launch puts four layers between the agent and your machine:
 
 ### What happens when you run a launcher
 
-```
+```text
  $ cd ~/Desktop/Projects/project-a && claude-safe
                      │
                      ▼
@@ -117,7 +117,7 @@ Every launch puts four layers between the agent and your machine:
 
 ### Each agent keeps its own login
 
-```
+```text
    claude-safe ───► claude-safe-php-home       (Claude login, PHP image)
    claude-desktop ► claude-safe-desktop-home   (Claude login, Rust image)
    chatgpt-safe ──► chatgpt-safe-shared-home   (ChatGPT/Codex login)
@@ -133,7 +133,7 @@ Every launch puts four layers between the agent and your machine:
 - **From your browser:** to open a dev server it runs, publish the port to `127.0.0.1` only, for example `AGENT_SAFE_PORTS=8000,5173 claude-safe`, then open `http://localhost:8000`. The server inside the container must listen on `0.0.0.0`. This is not available for `ollama-safe`.
 - **Hidden files:** to give the agent one specific hidden file for a session, set `AGENT_SAFE_SHOW=".env.testing"` (colon-separated). To hide more files or folders, list them in `.agent-safe-hide` in the project. That file can add hides but never remove them.
 
-```
+```text
   agent ──► localhost:8000 inside the container            ✓  its own servers, DBs, VMs
   agent ──► api.anthropic.com / registry.npmjs.org          ✓  internet
   agent ──► 192.168.1.1 (router), 192.168.1.20 (NAS)        ✗  rejected
@@ -154,7 +154,7 @@ See [security](docs/security.md) for the full trust model.
 
 Set `AGENT_SAFE_VM=1` to give the agent QEMU inside its container, a large persistent disk volume for this project at `/vm`, and more memory. `AGENT_SAFE_KVM=1` additionally passes `/dev/kvm` for hardware acceleration. The guest runs *inside* the sandbox, so the agent never gets Docker or libvirt control of your host.
 
-```
+```text
   AGENT_SAFE_VM=1 [AGENT_SAFE_KVM=1] claude-safe
   ┌───────────────── container (same restrictions as above) ─────────────────┐
   │  /workspace ◄── project folder: kernel, bootloader, ISO build output     │
@@ -177,7 +177,7 @@ When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous c
 
 **Privacy is enforced by the network, not by trusting the agent.** The agent sits on an internal network with the model server. Its only way out is an allowlist proxy that reaches package registries and Git hosts, never AI vendors or OpenCode's own services. The model server is the only container with the GPU, and it goes online only while you run `ollama-safe server pull`.
 
-```
+```text
  ollama-safe server start                      cd ~/Desktop/Projects/myapp && ollama-safe
           │                                                    │
           ▼                                                    ▼

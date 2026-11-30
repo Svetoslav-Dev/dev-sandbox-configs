@@ -107,9 +107,9 @@ Use only checks whose target files exist. A healthy rootless Linux setup should 
 
 ## Relevant documentation
 
-- Docker rootless mode: https://docs.docker.com/engine/security/rootless/
-- Docker Desktop with WSL2: https://docs.docker.com/desktop/features/wsl/
-- Claude Code settings: https://code.claude.com/docs/en/settings
-- Codex: https://developers.openai.com/codex/
+- Docker rootless mode: <https://docs.docker.com/engine/security/rootless/>
+- Docker Desktop with WSL2: <https://docs.docker.com/desktop/features/wsl/>
+- Claude Code settings: <https://code.claude.com/docs/en/settings>
+- Codex: <https://developers.openai.com/codex/>
 
 Never embed real usernames, authentication codes, access tokens, machine-specific secrets, or live volume contents in examples or commits.
