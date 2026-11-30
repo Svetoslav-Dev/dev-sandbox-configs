@@ -21,7 +21,8 @@ case "$1 $2" in
       else printf '%s\\n' "${MOCK_NET:-false 172.30.0.0/16 }"; fi
     fi ;;
   "version -f") printf '%s\\n' "${MOCK_DOCKER_VERSION-27.3.1}" ;;
-  "inspect -f") printf '%s\\n' "${MOCK_OLLAMA_RUNNING:-true}" ;;
+  "inspect -f") if [ "$4" = agent-proxy ]; then printf '%s\\n' "${MOCK_PROXY_RUNNING:-${MOCK_OLLAMA_RUNNING:-true}}"
+    else printf '%s\\n' "${MOCK_OLLAMA_RUNNING:-true}"; fi ;;
   "network create") echo create >>"$MOCK_LOG" ;;
   *) printf '%s\\n' "$@" ;;
 esac
@@ -167,18 +168,22 @@ esac
         result = subprocess.run([str(copy)], cwd=project, env=env, text=True,
                                 capture_output=True, check=False, stdin=subprocess.DEVNULL)
         assert result.returncode == 0, (name, result.stderr)
-    # ollama-safe agent: internet (LAN-filtered) + internal model network, server URL, own home, no GPU.
+    # ollama-safe agent (OpenCode): internal network only; internet only via the allowlist proxy.
     result = launch(project, name="ollama-safe")
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     nets = [lines[i + 1] for i, l in enumerate(lines) if l == "--network"]
-    assert nets == ["agent-safe", "agent-ollama"], nets
-    for value in ("ollama-safe-agent", "type=volume,source=ollama-safe-home,target=/home/aider",
-                  "OLLAMA_API_BASE=http://ollama-server:11434", "OLLAMA_SAFE_MODEL=qwen3.6:35b"):
+    assert nets == ["agent-ollama"], nets
+    for value in ("ollama-safe-agent", "type=volume,source=ollama-safe-home,target=/home/opencode",
+                  "OPENCODE_MODEL=ollama/qwen3.6:35b", "OLLAMA_BASE_URL=http://ollama-server:11434/v1",
+                  "HTTPS_PROXY=http://agent-proxy:8888", "https_proxy=http://agent-proxy:8888",
+                  "HTTP_PROXY=http://agent-proxy:8888", "NO_PROXY=ollama-server,localhost,127.0.0.1",
+                  "GIT_CONFIG_KEY_2=core.hooksPath", "GIT_CONFIG_VALUE_2=/etc/agent-safe/hooks"):
         assert value in lines, ("ollama-safe", value)
+    assert not any("AIDER" in l or "aider" in l for l in lines)
     assert not any("/dev/kfd" in l or "/dev/dri" in l for l in lines)
     assert not any("CODEX" in l or "codex" in l for l in lines), "no Codex in ollama-safe"
-    # Git identity for Aider's commits: fallback, host config, explicit override, no injection.
+    # Git identity for the agent's commits: fallback, host config, explicit override, no injection.
     assert "GIT_CONFIG_VALUE_0=ollama-safe" in lines and "GIT_CONFIG_VALUE_1=ollama-safe@localhost" in lines
     gitcfg = base / "gitconfig"
     gitcfg.write_text("[user]\n\tname = Test User\n\temail = test@example.invalid\n")
@@ -189,12 +194,18 @@ esac
     assert launch(project, {"OLLAMA_SAFE_GIT_NAME": "a\nb"}, "ollama-safe").returncode != 0
     fw = Path(str(log) + ".ns").read_text()
     assert "172.31.0.0/16" in fw and "AGENT-SAFE-LOCAL" in fw
-    assert "OLLAMA_SAFE_MODEL=qwen3-coder:30b" in launch(project, {"OLLAMA_SAFE_MODEL": "qwen3-coder:30b"}, "ollama-safe").stdout
+    assert "OPENCODE_MODEL=ollama/qwen3-coder:30b" in launch(project, {"OLLAMA_SAFE_MODEL": "qwen3-coder:30b"}, "ollama-safe").stdout
     for extra in ({"OLLAMA_SAFE_MODEL": "x; rm -rf /"}, {"MOCK_OLLAMA_RUNNING": "false"},
+                  {"MOCK_PROXY_RUNNING": "false"}, {"AGENT_SAFE_PORTS": "8000"},
                   {"MOCK_DOCKER_VERSION": "25.0.5"}, {"MOCK_DOCKER_VERSION": ""},
                   {"MOCK_OLLAMA_NET": "true 172.31.0.0/16 fd01::/64 "}):
         assert launch(project, extra, "ollama-safe").returncode != 0, extra
-    assert "127.0.0.1:8000:8000" in launch(project, {"AGENT_SAFE_PORTS": "8000"}, "ollama-safe").stdout
+    # Hidden files are passed to the commit guard (ollama-safe only).
+    result = launch(root / "secrets-demo", {"AGENT_SAFE_SHOW": "a,b.key"}, "ollama-safe")
+    assert result.returncode == 0, result.stderr
+    hidden_env = [l for l in result.stdout.splitlines() if l.startswith("AGENT_SAFE_HIDDEN=")]
+    assert len(hidden_env) == 1 and ".env" in hidden_env[0].split("=", 1)[1].split(":"), hidden_env
+    assert "AGENT_SAFE_HIDDEN" not in launch(root / "secrets-demo", {"AGENT_SAFE_SHOW": "a,b.key"}).stdout
     # Other agents never join the model network.
     assert "agent-ollama" not in launch(project).stdout
     result = launch(project, {"AGENT_SAFE_VM": "1"}, "ollama-safe")
@@ -205,9 +216,18 @@ esac
                               env=dict(env, **(extra or {})), text=True, capture_output=True,
                               check=False, stdin=subprocess.DEVNULL)
     # GPU is detected automatically: AMD devices when present, otherwise CPU.
+    def runs(stdout):  # split the mock's echoed `docker run` invocations
+        out, cur = [], None
+        for l in stdout.splitlines():
+            if l == "run":
+                cur = []; out.append(cur)
+            elif cur is not None:
+                cur.append(l)
+        return out
     result = server("start", extra={"MOCK_OLLAMA_RUNNING": "false"})
     assert result.returncode == 0, result.stderr
-    lines = result.stdout.splitlines()
+    server_run, proxy_run = runs(result.stdout)
+    lines = server_run
     has_gpu = os.path.exists("/dev/kfd") and os.path.isdir("/dev/dri")
     assert ("/dev/kfd" in lines and "/dev/dri" in lines) == has_gpu, "GPU devices only when present"
     if not has_gpu:
@@ -221,7 +241,24 @@ esac
                   "type=volume,source=ollama-safe-models,target=/root/.ollama"):
         assert value in lines, ("server", value)
     assert "--publish" not in lines
-    assert "already running" in server("start").stdout
+    # The allowlist proxy: internet (LAN-filtered) + internal network, unprivileged, no devices, no ports.
+    pnets = [proxy_run[i + 1] for i, l in enumerate(proxy_run) if l == "--network"]
+    assert pnets == ["agent-safe", "agent-ollama"], pnets
+    for value in ("agent-proxy", "agent-safe-proxy", "--read-only", "--cap-drop", "ALL", "256m"):
+        assert value in proxy_run, ("proxy", value)
+    assert "--publish" not in proxy_run and not any(l.startswith("/dev/") for l in proxy_run)
+    allow = base / "config" / "agent-safe" / "proxy-allowlist"
+    allow.parent.mkdir(parents=True)
+    allow.write_text("(^|\\.)example\\.org$\n")
+    result = server("start", extra={"MOCK_OLLAMA_RUNNING": "false", "XDG_CONFIG_HOME": str(base / "config")})
+    assert f"type=bind,source={allow},target=/etc/tinyproxy/allowlist,readonly" in runs(result.stdout)[1]
+    allow.unlink(); allow.symlink_to(base / "gitconfig")
+    assert server("start", extra={"MOCK_OLLAMA_RUNNING": "false", "XDG_CONFIG_HOME": str(base / "config")}).returncode != 0
+    allow.unlink()
+    result = server("start", extra={"MOCK_PROXY_RUNNING": "false"})
+    assert "already running" in result.stdout and len(runs(result.stdout)) == 1, "restarts a missing proxy only"
+    assert "already running" in server("start").stdout and not runs(server("start").stdout)
+    assert server("stop").stdout.splitlines() == ["stop", "ollama-server"]
     for bad in ({"OLLAMA_SAFE_CONTEXT": "lots"}, {"OLLAMA_SAFE_SERVER_MEMORY": "16"}):
         assert server("start", extra=dict(bad, MOCK_OLLAMA_RUNNING="false")).returncode != 0, bad
     # pull: online only while downloading, then disconnected again.

@@ -43,7 +43,10 @@ The Rust toolchain lives in the read-only image, so `rustup` cannot install anot
 
 ## ollama-safe
 
-- `The local model server is not running`: run `ollama-safe server start` first.
+- `The local model server or allowlist proxy is not running`: run `ollama-safe server start`. It starts whichever of the two is missing.
+- A package install or `git clone` fails with a 403 or "access denied" from the proxy: the host is not on the allowlist. Check `docker logs agent-proxy`, add the host to `~/.config/agent-safe/proxy-allowlist` (see the [ollama-safe guide](ollama.md)), and restart with `ollama-safe server stop` and `ollama-safe server start`.
+- A tool ignores the proxy and times out: only tools that honour `HTTP(S)_PROXY` can get out. Configure that tool's proxy setting to `http://agent-proxy:8888`, or install its dependencies with another launcher.
+- OpenCode reports errors reaching its own services or model catalogs: expected. They are deliberately not on the allowlist. The local Ollama model still works.
 - `ollama-safe server status` shows CPU only, or "no compatible GPUs": check that `/dev/kfd` and `/dev/dri/renderD*` are accessible to **your user** without group membership (see the GPU permissions section of the [ollama-safe guide](ollama.md)), and that the Ollama image's ROCm build supports your card. The server falls back to the CPU automatically when the GPU devices are missing.
 - The model is slow and VRAM is full: lower `OLLAMA_SAFE_CONTEXT` (for example `16384`) or choose a smaller model.
 - `ollama-safe needs Docker Engine 26 or newer`: older engines forward outside DNS lookups for containers on internal networks only (the model server), so the launcher refuses them. Upgrade Docker.
