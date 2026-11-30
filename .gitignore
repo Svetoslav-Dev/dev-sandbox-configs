@@ -32,9 +32,18 @@ secrets.json
 .DS_Store
 
 # Local test data
+/.launcher-test-*/
 *.sqlite
 *.sqlite3
 *.db
+
+# Python and lint caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
 
 # Local AI handoff notes (not shared through Git)
 /CLAUDE.md
