@@ -1,26 +1,25 @@
 # ollama-safe: a local coding agent on your own GPU
 
-`ollama-safe` is a third agent launcher, alongside `chatgpt-safe` and `claude-safe`. It runs the open-source Codex CLI against models served **locally** by Ollama on your GPU. It needs no account and no sign-in, and it keeps working when the Anthropic and OpenAI services are down. It uses the same sandbox as the other agents: one project folder, read-only image, dropped capabilities, hidden secret files, and optional [VM mode](vm.md).
+`ollama-safe` is a third agent launcher, alongside `chatgpt-safe` and `claude-safe`. It runs [Aider](https://aider.chat), an open-source (Apache-2.0) coding assistant with no ties to an AI vendor, against models served **locally** by Ollama on your GPU. No OpenAI or Anthropic software is in its image. It needs no account and no sign-in, and it keeps working when the Anthropic and OpenAI services are down. It uses the same sandbox as the other agents: one project folder, read-only image, dropped capabilities, hidden secret files, and optional [VM mode](vm.md).
 
-**It is offline.** The Codex CLI is OpenAI software, so instead of trusting its settings, the agent container has **no route out at all**. Its only network is the internal one shared with the model server. Your code, prompts and the model's answers cannot reach OpenAI, any other internet host, or your LAN. The model server is offline too, except while you run `ollama-safe server pull`.
+**Network:** like the other agents, it can reach the internet but not your LAN (the LAN filter), so it can install packages and use Git remotes. It also joins an internal network that only it and the model server share. The model server itself stays offline except while you run `ollama-safe server pull`.
+
+**Privacy:** Aider is configured for the local Ollama server only (`ollama_chat/<model>` via `OLLAMA_API_BASE`). Its optional analytics and its update check are switched off, so prompts and code go only to your own GPU.
 
 ```
- ┌ ollama-safe agent (Codex CLI) ──┐   agent-ollama (internal)   ┌ ollama-server ───────────────┐
+ ┌ ollama-safe agent (Aider) ──────┐   agent-ollama (internal)   ┌ ollama-server ───────────────┐
  │ /workspace = this project only  │──────────────────────────►  │ Ollama ROCm, :11434          │
- │ no GPU, no login                │   no internet, no LAN,      │ /dev/kfd + /dev/dri (GPU)    │
- └─────────────────────────────────┘   no DNS outside;           │ models: volume               │
-         ✗ OpenAI   ✗ internet          only agent ↔ server      │   ollama-safe-models         │
-         ✗ LAN      ✗ host ports                                 └──────────────┬───────────────┘
-                                                      only during `server pull` ▼ (LAN filter)
+ │ no GPU, no login                │   only agent ↔ server       │ /dev/kfd + /dev/dri (GPU)    │
+ └───────────────┬─────────────────┘                             │ models: volume               │
+                 │ agent-safe (LAN filter)                       │   ollama-safe-models         │
+                 ▼                                               └──────────────┬───────────────┘
+          internet ✓  LAN ✗                           only during `server pull` ▼ (LAN filter)
                                                                    registry.ollama.ai ✓  LAN ✗
 ```
 
-- **No way out:** the agent is attached only to `agent-ollama`, a Docker `--internal` network. The LAN filter additionally rejects anything on it that is not addressed to its own members. Docker 26 and newer do not resolve outside DNS names for such containers, which closes DNS as a leak channel. The launcher refuses older engines.
 - **GPU access is limited to the model server.** The agent container never gets a GPU device.
 - **The server opens no ports on your machine.** Only `ollama-safe` agents join its network; `claude-safe` and `chatgpt-safe` cannot reach it.
-- **The agent stores no credentials.** Its home volume, `ollama-safe-agent-home`, holds Codex settings and session history only, and they stay on your machine.
-
-**What offline means in practice:** the agent cannot download packages (`npm install`, `composer install`, `cargo fetch`) or push and pull Git remotes. Install dependencies before the session, for example with `claude-safe`/`chatgpt-safe` or on the host, so they are already in the project folder (`node_modules`, `vendor`, Cargo's `vendor/`). `AGENT_SAFE_PORTS` is not available, because the agent has no network your browser could reach. There is deliberately no switch to give `ollama-safe` internet access.
+- **The agent stores no credentials.** Its home volume, `ollama-safe-home`, holds Aider settings and caches only. Aider also keeps its chat history in `.aider*` files in the project; it offers to add them to `.gitignore`.
 
 ## Requirements: AMD Radeon RX 9060 XT (16 GB)
 
@@ -48,8 +47,7 @@
 ## Build
 
 ```bash
-docker build -t chatgpt-safe-dev docker/chatgpt-dev           # base for the agent (skip if built)
-docker build -t ollama-safe-agent docker/ollama-agent           # Codex CLI wired to the local server
+docker build -t ollama-safe-agent docker/ollama-agent           # Aider wired to the local server
 docker build -t ollama-safe-server docker/ollama                # Ollama ROCm (AMD GPU)
 # Optional VM mode for the agent:
 docker build --build-arg BASE=ollama-safe-agent -t ollama-safe-agent-vm docker/vm-tools
@@ -67,7 +65,8 @@ ollama-safe server pull gpt-oss:20b   # the only time the server goes online
 
 cd ~/Desktop/Projects/myapp
 ollama-safe                                   # interactive coding session
-ollama-safe exec "add tests for the parser"   # one-shot, non-interactive
+ollama-safe exec "add tests for the parser"   # one-shot: Aider applies the change and exits
+ollama-safe src/parser.py                     # start with these files in Aider's context
 OLLAMA_SAFE_MODEL=qwen3-coder:30b ollama-safe # another model
 
 ollama-safe server list | ps | run MODEL | stop
@@ -80,13 +79,17 @@ ollama-safe server list | ps | run MODEL | stop
 | `OLLAMA_SAFE_CONTEXT` | `32768` | Context window. Agents need a large one; lower it if the model no longer fits in VRAM |
 | `OLLAMA_SAFE_SERVER_MEMORY` | `16g` | RAM limit for the server container (used for partial CPU offload) |
 
-`AGENT_SAFE_SHOW`, `AGENT_SAFE_VM` and `AGENT_SAFE_KVM` work as for the other agents; `AGENT_SAFE_PORTS` is refused. Pull models before starting a session: the agent cannot download a missing model itself.
+`AGENT_SAFE_PORTS`, `AGENT_SAFE_SHOW`, `AGENT_SAFE_VM` and `AGENT_SAFE_KVM` work as for the other agents. Pull models with `ollama-safe server pull` before a session; the server is offline otherwise.
+
+## How Aider differs from Claude Code and Codex
+
+Aider edits the files you add to the chat (`/add path`, or list them on the command line) and proposes shell commands, which it runs after you confirm. It runs your tests with `/test` and your linter with `/lint`. It explores the repository less on its own than Claude Code does, so point it at the relevant files. Automatic Git commits are switched off: review the changes with `git diff` and commit them yourself. In `exec` mode it answers every question with yes (`--yes-always`), so run one-shot tasks only in projects where that is acceptable. Type `/help` in a session for the full command list.
 
 ## Choosing a model for 16 GB VRAM
 
-Coding agents need reliable **tool calling** and a **long context**. Small chat models fail at this even if they write decent code. Starting points (check current names on ollama.com):
+Aider needs a model that follows its edit format reliably and has a **long context**. Small chat models often fail at this even if they write decent code. Starting points (check current names on ollama.com):
 
-- **`gpt-oss:20b`:** the default. Built for the Codex CLI's local mode, and fits in 16 GB with a 32k context.
+- **`gpt-oss:20b`:** the default. Fits in 16 GB with a 32k context.
 - **Mixture-of-experts coding models around 30B, such as `qwen3-coder:30b`:** slightly larger than 16 GB at 4-bit, so some layers run on the CPU. That is still usable because only a few billion parameters are active per token.
 - **Dense coding models of about 14B to 24B:** these fit fully on the GPU at 4-bit.
 
@@ -94,7 +97,7 @@ Expect local models to be noticeably weaker than the cloud models on large refac
 
 ## Not tested yet
 
-The images, ROCm detection of the RX 9060 XT, GPU access under rootless Docker, the Codex `--oss` wiring (`CODEX_OSS_BASE_URL`), Codex starting cleanly without internet, and the internal-network and pull-time connect/disconnect setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
+The images, ROCm detection of the RX 9060 XT, GPU access under rootless Docker, Aider's Ollama wiring (`OLLAMA_API_BASE`, `ollama_chat/` models), and the internal-network and pull-time connect/disconnect setup have only been checked with a simulated Docker command. Verify them with the [validation checklist](validation.md).
 
 ## Upgrading from the old `scripts/ollama-safe`
 

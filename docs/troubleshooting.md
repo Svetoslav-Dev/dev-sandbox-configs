@@ -46,8 +46,8 @@ The Rust toolchain lives in the read-only image, so `rustup` cannot install anot
 - `The local model server is not running`: run `ollama-safe server start` first.
 - `ollama-safe server status` shows CPU only, or "no compatible GPUs": check that `/dev/kfd` and `/dev/dri/renderD*` are accessible to **your user** without group membership (see the GPU permissions section of the [ollama-safe guide](ollama.md)), and that the Ollama image's ROCm build supports `gfx1200`. Try `OLLAMA_SAFE_GPU=vulkan` after `ollama-safe server stop`.
 - The model is slow and VRAM is full: lower `OLLAMA_SAFE_CONTEXT` (for example `16384`) or choose a smaller model.
-- `ollama-safe needs Docker Engine 26 or newer`: older engines forward outside DNS lookups for internal-only containers, so the launcher refuses them. Upgrade Docker.
-- The agent can't install packages, reach Git remotes, or download a model: intended, because `ollama-safe` is offline. Install dependencies beforehand (on the host or with another launcher) and pull models with `ollama-safe server pull`.
+- `ollama-safe needs Docker Engine 26 or newer`: older engines forward outside DNS lookups for containers on internal networks only (the model server), so the launcher refuses them. Upgrade Docker.
+- The agent can't download a missing model: the server is offline except during `ollama-safe server pull`, so pull it first.
 - Over SSH, `Cannot connect to the Docker daemon`: enable lingering (`loginctl enable-linger`) so rootless `dockerd` keeps running without a desktop session; see [remote SSH access](remote-ssh.md).
 
 ## VM mode
