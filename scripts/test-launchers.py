@@ -174,7 +174,7 @@ esac
     nets = [lines[i + 1] for i, l in enumerate(lines) if l == "--network"]
     assert nets == ["agent-safe", "agent-ollama"], nets
     for value in ("ollama-safe-agent", "type=volume,source=ollama-safe-home,target=/home/aider",
-                  "OLLAMA_API_BASE=http://ollama-server:11434", "OLLAMA_SAFE_MODEL=qwen2.5-coder:14b"):
+                  "OLLAMA_API_BASE=http://ollama-server:11434", "OLLAMA_SAFE_MODEL=qwen3.6:35b"):
         assert value in lines, ("ollama-safe", value)
     assert not any("/dev/kfd" in l or "/dev/dri" in l for l in lines)
     assert not any("CODEX" in l or "codex" in l for l in lines), "no Codex in ollama-safe"
@@ -225,11 +225,11 @@ esac
     for bad in ({"OLLAMA_SAFE_CONTEXT": "lots"}, {"OLLAMA_SAFE_SERVER_MEMORY": "16"}):
         assert server("start", extra=dict(bad, MOCK_OLLAMA_RUNNING="false")).returncode != 0, bad
     # pull: online only while downloading, then disconnected again.
-    result = server("pull", "qwen2.5-coder:14b")
+    result = server("pull", "qwen3.6:35b")
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["network", "connect", "agent-safe", "ollama-server",
-                                          "exec", "ollama-server", "ollama", "pull", "qwen2.5-coder:14b"], result.stdout
-    assert server("pull", "qwen2.5-coder:14b", extra={"MOCK_OLLAMA_RUNNING": "false"}).returncode != 0
+                                          "exec", "ollama-server", "ollama", "pull", "qwen3.6:35b"], result.stdout
+    assert server("pull", "qwen3.6:35b", extra={"MOCK_OLLAMA_RUNNING": "false"}).returncode != 0
     assert server("start", extra={"MOCK_OLLAMA_RUNNING": "false", "MOCK_DOCKER_VERSION": "24.0.9"}).returncode != 0
     for bad in (("pull",), ("pull", "-x"), ("pull", "a b"), ("bogus",), ("list", "extra")):
         assert server(*bad).returncode != 0, bad
