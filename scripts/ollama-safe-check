@@ -20,7 +20,7 @@ mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
 mem_gb=$(( mem_kb / 1024 / 1024 ))
 (( mem_gb >= 30 )) && pass "RAM: ${mem_gb} GB" || note "RAM: ${mem_gb} GB; the default model wants ~32 GB (or set OLLAMA_SAFE_MODEL=devstral-small-2:24b)"
 for tool in nsenter iptables realpath sha256sum git; do
-  have "$tool" && pass "$tool found" || bad "$tool missing (see the Debian setup guide, step 1)"
+  have "$tool" && pass "$tool found" || bad "$tool missing (docs/ollama.md, setup step 1)"
 done
 have setfacl && pass "setfacl found (for the GPU udev rule)" || note "setfacl missing: sudo apt install acl (needed for the GPU udev rule)"
 
@@ -53,7 +53,7 @@ else
       || note "free space under $root_dir: ${free_gb:-?} GB (images + default model need ~40 GB)"
   fi
   for image in ollama-safe-server agent-safe-proxy ollama-safe-agent; do
-    docker image inspect "$image" >/dev/null 2>&1 && pass "image $image built" || bad "image $image missing (setup guide, step 5)"
+    docker image inspect "$image" >/dev/null 2>&1 && pass "image $image built" || bad "image $image missing (docs/ollama.md, setup step 5)"
   done
 fi
 
@@ -68,7 +68,7 @@ if [[ -c /dev/kfd && -d /dev/dri ]]; then
     if [[ "${mode: -1}" =~ [67] ]] || { have getfacl && getfacl -p "$dev" 2>/dev/null | grep -q "^user:$me:rw"; }; then
       pass "$dev usable by $me without groups"
     else
-      note "$dev only via group membership; rootless containers usually lose groups (setup guide, step 3)"
+      note "$dev only via group membership; rootless containers usually lose groups (docs/ollama.md, setup step 3)"
     fi
   done
 else
@@ -77,10 +77,10 @@ fi
 
 echo "Launcher"
 bin=${AGENT_SAFE_BIN:-"$HOME/.local/bin"}
-[[ -x "$bin/ollama-safe" ]] && pass "$bin/ollama-safe installed" || bad "$bin/ollama-safe not installed (setup guide, step 6)"
+[[ -x "$bin/ollama-safe" ]] && pass "$bin/ollama-safe installed" || bad "$bin/ollama-safe not installed (docs/ollama.md, setup step 6)"
 projects=${PROJECTS_ROOT:-"$HOME/Desktop/Projects"}
 [[ -d "$projects" ]] && pass "projects root $projects exists" || note "projects root $projects missing (mkdir -p it, or set PROJECTS_ROOT)"
 
 echo
-echo "Result: $ok ok, $warn warnings, $fail failures. See docs/ollama-setup-debian.md."
+echo "Result: $ok ok, $warn warnings, $fail failures. See docs/ollama.md (Setup on Debian)."
 (( fail == 0 ))

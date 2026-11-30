@@ -26,7 +26,7 @@ docker build -t chatgpt-safe-dev docker/chatgpt-dev
 docker image ls
 ```
 
-For optional VM mode (QEMU for OS testing), also build the `-vm` layers described in the [VM mode guide](vm.md). For the local GPU agent, build `ollama-safe-server`, `agent-safe-proxy` and `ollama-safe-agent` as described in the [Debian setup guide for ollama-safe](ollama-setup-debian.md). To use agents from another PC, see [remote SSH access](remote-ssh.md).
+For optional VM mode (QEMU for OS testing), also build the `-vm` layers described in the [VM mode guide](vm.md). For the local GPU agent, build `ollama-safe-server`, `agent-safe-proxy` and `ollama-safe-agent` as described in the [ollama-safe guide](ollama.md).
 
 These tags are examples; use the exact tag required by each launcher. Review base images and build steps, and keep credentials out of build contexts.
 

@@ -51,7 +51,7 @@ The Rust toolchain lives in the read-only image, so `rustup` cannot install anot
 - The model is slow and VRAM is full: lower `OLLAMA_SAFE_CONTEXT` (for example `16384`) or choose a smaller model.
 - `ollama-safe needs Docker Engine 26 or newer`: older engines forward outside DNS lookups for containers on internal networks only (the model server), so the launcher refuses them. Upgrade Docker.
 - The agent can't download a missing model: the server is offline except during `ollama-safe server pull`, so pull it first.
-- Over SSH, `Cannot connect to the Docker daemon`: enable lingering (`loginctl enable-linger`) so rootless `dockerd` keeps running without a desktop session; see [remote SSH access](remote-ssh.md).
+- `Cannot connect to the Docker daemon` after logging out or rebooting: enable lingering (`sudo loginctl enable-linger $USER`) so rootless `dockerd` keeps running without a login session.
 
 ## VM mode
 

@@ -271,45 +271,6 @@ esac
     for bad in (("pull",), ("pull", "-x"), ("pull", "a b"), ("bogus",), ("list", "extra")):
         assert server(*bad).returncode != 0, bad
     assert run("claude-safe", base, "server", "start").returncode != 0, "only ollama-safe has a server mode"
-    # SSH gate: forced command for a restricted key.
-    bindir = base / "gatebin"
-    bindir.mkdir()
-    for name in ("ollama-safe", "claude-safe"):
-        stub = bindir / name
-        stub.write_text('#!/bin/sh\nprintf "%s\\n" "PWD=$PWD" "MODEL=${OLLAMA_SAFE_MODEL:-}" "VM=${AGENT_SAFE_VM:-}" "$@"\n')
-        stub.chmod(0o755)
-    gate_env = dict(env, AGENT_SAFE_BIN=str(bindir), XDG_STATE_HOME=str(base / "state"),
-                    SSH_CONNECTION="192.0.2.5 5000 192.0.2.1 22")
-    def gate(request):
-        return subprocess.run([str(repo / "scripts" / "agent-ssh-gate")], cwd=base,
-                              env=dict(gate_env, SSH_ORIGINAL_COMMAND=request), text=True,
-                              capture_output=True, check=False, stdin=subprocess.DEVNULL)
-    result = gate("projects")
-    assert result.returncode == 0 and "example" in result.stdout.split() and "secrets-demo" in result.stdout.split()
-    result = gate("ollama-safe example exec 'fix the tests; rm -rf ~'")
-    assert result.returncode == 0, result.stderr
-    out = result.stdout.splitlines()
-    assert out[0] == f"PWD={project}" and out[3:] == ["exec", "fix the tests; rm -rf ~"], out
-    result = gate("--vm --model=qwen3-coder:30b ollama-safe example")
-    assert "MODEL=qwen3-coder:30b" in result.stdout and "VM=1" in result.stdout
-    result = gate("ollama-safe server status")
-    assert result.returncode == 0 and result.stdout.splitlines()[-2:] == ["server", "status"]
-    for bad in ("", "bash", "ollama-safe ../outside", "ollama-safe /etc", "ollama-safe missing",
-                "rm -rf ~", "ollama-safe", "--shell ollama-safe example", "--model=$(id) ollama-safe example",
-                "ollama-safe 'example", "chatgpt-safe example", "projects extra"):
-        assert gate(bad).returncode != 0, ("gate must refuse", bad)
-    ssh_log = (base / "state" / "agent-safe" / "ssh.log").read_text()
-    assert "192.0.2.5 ollama-safe example" in ssh_log and "rm -rf" not in ssh_log, "log omits prompts"
-    # remote-agent quotes each argument so the gate sees the original words.
-    ssh = base / "ssh"
-    ssh.write_text('#!/bin/sh\nshift 3\nexport SSH_ORIGINAL_COMMAND="$1"\nexec "$GATE"\n')
-    ssh.chmod(0o755)
-    result = subprocess.run([str(repo / "scripts" / "remote-agent"), "host", "ollama-safe", "example",
-                             "exec", "it's \"quoted\" $HOME `id`"], cwd=base,
-                            env=dict(gate_env, GATE=str(repo / "scripts" / "agent-ssh-gate")),
-                            text=True, capture_output=True, check=False, stdin=subprocess.DEVNULL)
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[-1] == "it's \"quoted\" $HOME `id`", result.stdout
     docker.write_text("#!/bin/sh\nprintf '[\"name=seccomp\"]\\n'\n")
     assert run("chatgpt-safe", project).returncode != 0
 print("Launcher checks passed (Docker simulated; no containers started).")
