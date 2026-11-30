@@ -8,13 +8,13 @@ Targets Debian, Ubuntu and Linux Mint, plus Windows 11 through WSL2. The reposit
 
 ## The agents
 
-| Command | Agent | Toolchain in the image | Login stored in |
-| --- | --- | --- | --- |
-| `claude-safe` | Claude Code | PHP 8.3, Composer, Node.js 22 | `claude-safe-php-home` |
-| `chatgpt-safe` | OpenAI Codex CLI (ChatGPT sign-in) | Node.js, Git, ripgrep | `chatgpt-safe-shared-home` |
-| `ollama-safe` | [OpenCode](https://opencode.ai) on local models via Ollama | Node.js, Python, Git | `ollama-safe-home` (no account) |
+| Command | Agent | Image | Toolchain in the image | Login stored in |
+| --- | --- | --- | --- | --- |
+| `claude-safe` | Claude Code | `claude-safe` | PHP 8.3, Composer, Node.js 22 | `claude-safe-php-home` |
+| `chatgpt-safe` | OpenAI Codex CLI (ChatGPT sign-in) | `codex-safe` | Node.js 22, Git, ripgrep | `chatgpt-safe-shared-home` |
+| `ollama-safe` | [OpenCode](https://opencode.ai) on local models via Ollama | `ollama-safe` | Node.js, Python, Git | `ollama-safe-home` (no account) |
 
-All three commands are the same script (`launchers/agent-safe`); the name it is installed under selects the image and login volume. `ollama-safe` is the fallback for when the cloud services are down. It runs open models on your GPU and keeps your code on your machine.
+All three commands are one script, `launchers/agent-safe`, installed under each name; the name it is started as selects the image and login volume. Its sections are labelled `[ALL AGENTS]`, `[PER AGENT]`, `[ollama-safe ONLY]` or `[chatgpt-safe ONLY]`, so you can see which code applies to which agent. `ollama-safe` is the fallback for when the cloud services are down: it runs open models on your GPU, so your prompts and code are not sent to an AI vendor.
 
 ## Quick start (Claude or ChatGPT)
 
@@ -26,8 +26,11 @@ docker build -t codex-safe  docker/chatgpt-safe-agent
 mkdir -p ~/.local/bin
 install -m 700 launchers/agent-safe ~/.local/bin/claude-safe    # one script, installed
 install -m 700 launchers/agent-safe ~/.local/bin/chatgpt-safe   # under each name
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc     # once: run them from any folder
-source ~/.bashrc                                               # reload in this terminal
+
+# once: put ~/.local/bin on your PATH so the commands work from any folder
+grep -qxF 'export PATH="$HOME/.local/bin:$PATH"' ~/.bashrc \
+  || echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc                 # reload in this terminal (new terminals do it themselves)
 
 mkdir -p ~/Desktop/Projects/myapp && cd ~/Desktop/Projects/myapp
 claude-safe                      # sign in once; the login is kept in a Docker volume
@@ -35,7 +38,7 @@ chatgpt-safe login               # ChatGPT: device-code sign-in, once
 chatgpt-safe
 ```
 
-Run the launchers from a folder **inside** `~/Desktop/Projects` (or set `PROJECTS_ROOT`). They refuse to start anywhere else. For the local GPU agent, follow the [ollama-safe guide](docs/ollama.md).
+Run the launchers from a folder **inside** `~/Desktop/Projects` (or set `PROJECTS_ROOT`). They refuse to start anywhere else. After updating this repository, run the `install` lines again: the installed commands are copies. For the local GPU agent, follow the [ollama-safe guide](docs/ollama.md).
 
 ## How the agents are isolated from your machine
 
@@ -60,7 +63,7 @@ Every launch puts four layers between the agent and your machine:
 │             └─ rootless dockerd  (user namespace: container root = your user, no host root)  │
 │                   │                                                 │                        │
 │   ┌───────────────┴─────────────────────────────────────────────────┼─────────────────────┐  │
-│   │ container: claude-safe / chatgpt-safe                           │                     │  │
+│   │ container: claude-safe / chatgpt-safe / ollama-safe             │                     │  │
 │   │                                                                 v                     │  │
 │   │   /workspace  <── project-a (read/write, secrets shown as empty files)                │  │
 │   │   /home/...   <── named volume: login + settings for this launcher only               │  │
@@ -82,7 +85,7 @@ Every launch puts four layers between the agent and your machine:
                                internet: Anthropic / OpenAI APIs, package registries, Git hosts
 ```
 
-`ollama-safe` uses the same container restrictions but a stricter network, described in [ollama-safe](#ollama-safe-local-agent-on-your-gpu) below.
+`ollama-safe` works the same way. It also joins a private network to reach its local model server, described in [ollama-safe](#ollama-safe-local-agent-on-your-gpu) below.
 
 ### What happens when you run a launcher
 
@@ -194,7 +197,7 @@ The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, mod
 
 | Guide | What it covers |
 | --- | --- |
-| [Linux installation](docs/installation.md) | Rootless Docker on Debian/Ubuntu/Mint, building images, installing launchers |
+| [Linux installation](docs/installation.md) | Rootless Docker on Debian/Ubuntu/Mint, building images, installing launchers and adding them to `PATH` |
 | [Windows 11 (WSL2)](docs/windows.md) | Running the Linux launchers inside WSL2 |
 | [Authentication](docs/authentication.md) | How logins persist in Docker volumes, and the sharing trade-off |
 | [Security](docs/security.md) | Intended controls and trust boundaries |
@@ -207,6 +210,7 @@ The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, mod
 
 - **Never commit secrets:** no Docker volumes, `.env` files, Claude/ChatGPT authentication files, SSH keys, private project data or session logs. `.gitignore` covers the common ones; check `git diff --cached` before every commit.
 - **Keep the protections:** changes must keep the controls described in [Security](docs/security.md). Run `python3 scripts/test-launchers.py` before sending them.
+- **Dockerfile lint:** GitHub Actions checks every Dockerfile with hadolint on each push and pull request (`.github/workflows/lint.yml`).
 - **Mind your commit email:** Git records your address in every commit. Use your GitHub `noreply` address if you don't want it published.
 
 ## License
