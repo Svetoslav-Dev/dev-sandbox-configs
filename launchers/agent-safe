@@ -93,6 +93,16 @@ ollama_running() {
 server_usage() {
   echo "Usage: ollama-safe server start | stop | status | list | ps | pull MODEL | run MODEL" >&2
 }
+# The local setup is offline. Docker 26+ no longer forwards external DNS
+# lookups for containers that are only on internal networks, which closes DNS
+# as a way to leak data; refuse older engines.
+require_docker_26() {
+  local version
+  version=$(docker version -f '{{.Server.Version}}' 2>/dev/null) || version=""
+  if [[ ! "$version" =~ ^([0-9]+)\. ]] || (( BASH_REMATCH[1] < 26 )); then
+    echo "ollama-safe needs Docker Engine 26 or newer (found '${version:-unknown}')." >&2; exit 1
+  fi
+}
 server_main() {
   local cmd=${1:-}
   case "$cmd" in
@@ -116,12 +126,15 @@ server_main() {
         none) ;;
         *) echo "OLLAMA_SAFE_GPU must be amd, vulkan or none." >&2; exit 1 ;;
       esac
+      require_docker_26
       setup_networks
+      # Offline: internal network only. `server pull` connects it to the
+      # internet temporarily.
       docker run --detach --rm --name "$ollama_container" --cap-drop ALL \
         --security-opt no-new-privileges --read-only \
         --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
         --memory "$memory" --memory-swap "$memory" --pids-limit 512 \
-        --network agent-safe --network agent-ollama \
+        --network agent-ollama \
         --env OLLAMA_HOST=0.0.0.0:11434 --env OLLAMA_CONTEXT_LENGTH="$context" \
         --env OLLAMA_KEEP_ALIVE=30m \
         "${gpu_flags[@]}" \
@@ -149,7 +162,14 @@ server_main() {
         local tty=(-i); [[ -t 0 && -t 1 ]] && tty+=(-t)
         exec docker exec "${tty[@]}" "$ollama_container" ollama run "$2"
       fi
-      exec docker exec "$ollama_container" ollama pull "$2"
+      # Online only for the duration of this download (through the LAN filter).
+      ollama_running || { echo "$ollama_container is not running." >&2; exit 1; }
+      require_docker_26
+      setup_networks
+      docker network connect agent-safe "$ollama_container"
+      trap 'docker network disconnect --force agent-safe "$ollama_container" >/dev/null 2>&1 || true' EXIT
+      echo "$ollama_container is online for this download only." >&2
+      docker exec "$ollama_container" ollama pull "$2"
       ;;
     *) server_usage; exit 2 ;;
   esac
@@ -214,7 +234,13 @@ if [[ "$name" == ollama-safe ]]; then
   if [[ ! "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]; then
     echo "OLLAMA_SAFE_MODEL must be an Ollama model name such as gpt-oss:20b." >&2; exit 1
   fi
-  net_flags+=(--network agent-ollama)
+  # Offline: the agent joins only the internal model network, so Codex and
+  # anything it runs cannot reach OpenAI, the internet or the LAN.
+  require_docker_26
+  if [[ -n "${AGENT_SAFE_PORTS:-}" ]]; then
+    echo "AGENT_SAFE_PORTS is not available for ollama-safe: it has no network outside the model server." >&2; exit 1
+  fi
+  net_flags=(--network agent-ollama)
   agent_env=(--env "CODEX_OSS_BASE_URL=http://$ollama_container:11434/v1" --env "OLLAMA_SAFE_MODEL=$model")
 fi
 # Optional: let your browser reach dev servers the agent runs, on 127.0.0.1 only.

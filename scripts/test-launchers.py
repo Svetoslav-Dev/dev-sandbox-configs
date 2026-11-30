@@ -20,6 +20,7 @@ case "$1 $2" in
       if [ "$5" = agent-ollama ]; then printf '%s\\n' "${MOCK_OLLAMA_NET:-false 172.31.0.0/16 }"
       else printf '%s\\n' "${MOCK_NET:-false 172.30.0.0/16 }"; fi
     fi ;;
+  "version -f") printf '%s\\n' "${MOCK_DOCKER_VERSION-27.3.1}" ;;
   "inspect -f") printf '%s\\n' "${MOCK_OLLAMA_RUNNING:-true}" ;;
   "network create") echo create >>"$MOCK_LOG" ;;
   *) printf '%s\\n' "$@" ;;
@@ -166,12 +167,13 @@ esac
         result = subprocess.run([str(copy)], cwd=project, env=env, text=True,
                                 capture_output=True, check=False, stdin=subprocess.DEVNULL)
         assert result.returncode == 0, (name, result.stderr)
-    # ollama-safe agent: both networks, model server URL, own home volume, no GPU.
+    # ollama-safe agent: offline (internal model network only), server URL, own home, no GPU.
     result = launch(project, name="ollama-safe")
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     nets = [lines[i + 1] for i, l in enumerate(lines) if l == "--network"]
-    assert nets == ["agent-safe", "agent-ollama"], nets
+    assert nets == ["agent-ollama"], nets
+    assert "--publish" not in lines
     for value in ("ollama-safe-agent", "type=volume,source=ollama-safe-agent-home,target=/home/codex",
                   "CODEX_OSS_BASE_URL=http://ollama-server:11434/v1", "OLLAMA_SAFE_MODEL=gpt-oss:20b"):
         assert value in lines, ("ollama-safe", value)
@@ -180,6 +182,8 @@ esac
     assert "172.31.0.0/16" in fw and "AGENT-SAFE-LOCAL" in fw
     assert "OLLAMA_SAFE_MODEL=qwen3-coder:30b" in launch(project, {"OLLAMA_SAFE_MODEL": "qwen3-coder:30b"}, "ollama-safe").stdout
     for extra in ({"OLLAMA_SAFE_MODEL": "x; rm -rf /"}, {"MOCK_OLLAMA_RUNNING": "false"},
+                  {"MOCK_DOCKER_VERSION": "25.0.5"}, {"MOCK_DOCKER_VERSION": ""}, {"AGENT_SAFE_PORTS": "8000"},
+                  {"OLLAMA_SAFE_INTERNET": "1", "AGENT_SAFE_PORTS": "80"},
                   {"MOCK_OLLAMA_NET": "true 172.31.0.0/16 fd01::/64 "}):
         assert launch(project, extra, "ollama-safe").returncode != 0, extra
     # Other agents never join the model network.
@@ -201,7 +205,7 @@ esac
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     nets = [lines[i + 1] for i, l in enumerate(lines) if l == "--network"]
-    assert nets == ["agent-safe", "agent-ollama"], nets
+    assert nets == ["agent-ollama"], ("server is offline by default", nets)
     for value in ("--detach", "ollama-server", "ollama-safe-server", "--read-only", "--cap-drop",
                   "OLLAMA_HOST=0.0.0.0:11434", "OLLAMA_CONTEXT_LENGTH=32768",
                   "type=volume,source=ollama-safe-models,target=/root/.ollama"):
@@ -211,7 +215,14 @@ esac
     for bad in ({"OLLAMA_SAFE_GPU": "nvidia"}, {"OLLAMA_SAFE_GPU": "none", "OLLAMA_SAFE_CONTEXT": "lots"},
                 {"OLLAMA_SAFE_GPU": "none", "OLLAMA_SAFE_SERVER_MEMORY": "16"}):
         assert server("start", extra=dict(bad, MOCK_OLLAMA_RUNNING="false")).returncode != 0, bad
-    assert server("pull", "gpt-oss:20b").stdout.splitlines() == ["exec", "ollama-server", "ollama", "pull", "gpt-oss:20b"]
+    # pull: online only while downloading, then disconnected again.
+    result = server("pull", "gpt-oss:20b")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["network", "connect", "agent-safe", "ollama-server",
+                                          "exec", "ollama-server", "ollama", "pull", "gpt-oss:20b"], result.stdout
+    assert server("pull", "gpt-oss:20b", extra={"MOCK_OLLAMA_RUNNING": "false"}).returncode != 0
+    assert server("start", extra={"MOCK_OLLAMA_RUNNING": "false", "OLLAMA_SAFE_GPU": "none",
+                                  "MOCK_DOCKER_VERSION": "24.0.9"}).returncode != 0
     for bad in (("pull",), ("pull", "-x"), ("pull", "a b"), ("bogus",), ("list", "extra")):
         assert server(*bad).returncode != 0, bad
     assert run("claude-safe", base, "server", "start").returncode != 0, "only ollama-safe has a server mode"
