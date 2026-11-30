@@ -51,19 +51,19 @@ Every launch puts four layers between the agent and your machine:
 │                                                                                              │
 │  your user ─┬─ ~/.ssh, ~/.bashrc, browser, other files      NOT mounted                      │
 │             ├─ ~/Desktop/Projects/                          root itself is refused           │
-│             │     ├─ project-a/  ◄──────── bind mount ──────────────┐   only the folder      │
-│             │     │    └─ .env, *.pem, id_ed25519 …  hidden ────────┤   you launched from    │
+│             │     ├─ project-a/  <──────── bind mount ──────────────┐   only the folder      │
+│             │     │    └─ .env, *.pem, id_ed25519 ... hidden ───────┤   you launched from    │
 │             │     └─ project-b/             (not mounted now)       │                        │
 │             │                                                       │                        │
 │             └─ rootless dockerd  (user namespace: container root = your user, no host root)  │
 │                   │                                                 │                        │
 │   ┌───────────────┴─────────────────────────────────────────────────┼─────────────────────┐  │
 │   │ container: claude-safe / chatgpt-safe                           │                     │  │
-│   │                                                                 ▼                     │  │
-│   │   /workspace  ◄── project-a (read/write, secrets shown as empty files)                │  │
-│   │   /home/…     ◄── named volume: login + settings for this launcher only               │  │
-│   │   /tmp        ◄── 1 GB tmpfs (gone on exit)                                           │  │
-│   │   /  (image)  ◄── read-only                                                           │  │
+│   │                                                                 v                     │  │
+│   │   /workspace  <── project-a (read/write, secrets shown as empty files)                │  │
+│   │   /home/...   <── named volume: login + settings for this launcher only               │  │
+│   │   /tmp        <── 1 GB tmpfs (gone on exit)                                           │  │
+│   │   /  (image)  <── read-only                                                           │  │
 │   │                                                                                       │  │
 │   │   --cap-drop ALL   --security-opt no-new-privileges   --memory 4g   --pids-limit 512  │  │
 │   │   no Docker socket   no --privileged   no host network   no devices                   │  │
@@ -73,10 +73,10 @@ Every launch puts four layers between the agent and your machine:
 │                               │ LAN filter (applied at launch)│                              │
 │                               └───────┬───────────────┬───────┘                              │
 │   router, NAS, printer, other PCs,    │               │                                      │
-│   host services, Tailscale ◄── ✗ ─────┘               │                                      │
+│   host services, Tailscale <── no ────┘               │                                      │
 │   (10/8 172.16/12 192.168/16 100.64/10 169.254/16 127/8 multicast)                           │
 └───────────────────────────────────────────────────────┼──────────────────────────────────────┘
-                                                        ▼ ✓
+                                                        v yes
                                internet: Anthropic / OpenAI APIs, package registries, Git hosts
 ```
 
@@ -87,38 +87,38 @@ Every launch puts four layers between the agent and your machine:
 ```text
  $ cd ~/Desktop/Projects/project-a && claude-safe
                      │
-                     ▼
-   resolve real paths (symlinks followed) ── outside PROJECTS_ROOT, or the root itself? ──► refuse
+                     v
+   resolve real paths (symlinks followed) ── outside PROJECTS_ROOT, or the root itself? ──> refuse
                      │
-                     ▼
-   docker info reports name=rootless? ───────────────────────────────── no ──► refuse
+                     v
+   docker info reports name=rootless? ───────────────────────────────── no ──> refuse
                      │ yes
-                     ▼
-   installed name selects the image and home volume ── unknown name ───► refuse
-     claude-safe    → claude-safe-php:2    + claude-safe-php-home
-     chatgpt-safe   → chatgpt-safe-dev     + chatgpt-safe-shared-home
-     ollama-safe    → ollama-safe-agent    + ollama-safe-home   (needs `ollama-safe server start`)
+                     v
+   installed name selects the image and home volume ── unknown name ───> refuse
+     claude-safe    -> claude-safe-php:2   + claude-safe-php-home
+     chatgpt-safe   -> chatgpt-safe-dev    + chatgpt-safe-shared-home
+     ollama-safe    -> ollama-safe-agent   + ollama-safe-home   (needs `ollama-safe server start`)
                      │
-                     ▼
-   apply LAN filter in rootless Docker's namespace ── fails or IPv6 on ─► refuse
+                     v
+   apply LAN filter in rootless Docker's namespace ── fails or IPv6 on ─> refuse
                      │
-                     ▼
-   find .env / keys / credential files (+ .agent-safe-hide) → cover with empty read-only files
+                     v
+   find .env / keys / credential files (+ .agent-safe-hide) -> cover with empty read-only files
                      │
-                     ▼
+                     v
    docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges ...
               --network agent-safe   -v project-a:/workspace   -v <home volume>:/home/<agent>
                      │
-                     ▼
+                     v
    agent runs in /workspace; the container is deleted on exit (the volumes stay)
 ```
 
 ### Each agent keeps its own login
 
 ```text
-   claude-safe ───► claude-safe-php-home       (Claude login, PHP image)
-   chatgpt-safe ──► chatgpt-safe-shared-home   (ChatGPT/Codex login)
-   ollama-safe ───► ollama-safe-home           (settings only; no account)
+   claude-safe ───> claude-safe-php-home       (Claude login, PHP image)
+   chatgpt-safe ──> chatgpt-safe-shared-home   (ChatGPT/Codex login)
+   ollama-safe ───> ollama-safe-home           (settings only; no account)
 
    Volumes are never shared between launchers. Each one is shared across projects
    used with that launcher, so code in any of those projects can read that login.
@@ -131,11 +131,11 @@ Every launch puts four layers between the agent and your machine:
 - **Hidden files:** to give the agent one specific hidden file for a session, set `AGENT_SAFE_SHOW=".env.testing"` (colon-separated). To hide more files or folders, list them in `.agent-safe-hide` in the project. That file can add hides but never remove them.
 
 ```text
-  agent ──► localhost:8000 inside the container            ✓  its own servers, DBs, VMs
-  agent ──► api.anthropic.com / registry.npmjs.org          ✓  internet
-  agent ──► 192.168.1.1 (router), 192.168.1.20 (NAS)        ✗  rejected
-  agent ──► your host's services, other containers' ports   ✗  rejected
-  you   ──► http://127.0.0.1:8000  (AGENT_SAFE_PORTS=8000)  ✓  only on this machine
+  agent ──> localhost:8000 inside the container             yes  its own servers, DBs, VMs
+  agent ──> api.anthropic.com / registry.npmjs.org          yes  internet
+  agent ──> 192.168.1.1 (router), 192.168.1.20 (NAS)        no   rejected
+  agent ──> your host's services, other containers' ports   no   rejected
+  you   ──> http://127.0.0.1:8000  (AGENT_SAFE_PORTS=8000)  yes  only on this machine
 ```
 
 ### What this does *not* protect against
@@ -154,13 +154,13 @@ Set `AGENT_SAFE_VM=1` to give the agent QEMU inside its container, a large persi
 ```text
   AGENT_SAFE_VM=1 [AGENT_SAFE_KVM=1] claude-safe
   ┌───────────────── container (same restrictions as above) ─────────────────┐
-  │  /workspace ◄── project folder: kernel, bootloader, ISO build output     │
-  │  /vm        ◄── volume claude-safe-vm-<project>-<hash>: qcow2 disks      │
-  │  /dev/kvm   ◄── only with AGENT_SAFE_KVM=1                               │
+  │  /workspace <── project folder: kernel, bootloader, ISO build output     │
+  │  /vm        <── volume claude-safe-vm-<project>-<hash>: qcow2 disks      │
+  │  /dev/kvm   <── only with AGENT_SAFE_KVM=1                               │
   │                                                                          │
   │   vmctl boot myos --iso /workspace/os.iso                                │
-  │     └─► qemu-system-x86_64 ─► ┌ guest OS ───────────────────────────┐    │
-  │                               │ serial console → agent's terminal   │    │
+  │     └─> qemu-system-x86_64 ─> ┌ guest OS ───────────────────────────┐    │
+  │                               │ serial console -> agent terminal    │    │
   │                               │ user-mode NAT; no host ports opened │    │
   │                               └─────────────────────────────────────┘    │
   └──────────────────────────────────────────────────────────────────────────┘
@@ -177,15 +177,15 @@ When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous c
 ```text
  ollama-safe server start                      cd ~/Desktop/Projects/myapp && ollama-safe
           │                                                    │
-          ▼                                                    ▼
+          v                                                    v
  ┌ ollama-server ─────────────┐  agent-ollama (internal) ┌ ollama-safe agent ───────────┐
- │ Ollama + ROCm, GPU devices │◄─────────────────────────│ OpenCode, /workspace only    │
+ │ Ollama + ROCm, GPU devices │<─────────────────────────│ OpenCode, /workspace only    │
  │ models volume              │                          │ no GPU, no login             │
  └────────────┬───────────────┘                          └──────────────┬───────────────┘
-              ▼ only during `server pull`                               ▼ HTTP(S)_PROXY
-        registry ✓  LAN ✗                                ┌ agent-proxy (allowlist) ─────┐
-                                                         │ registries, Git hosts ✓      │
-                                                         │ AI vendors, anything else ✗  │
+              v only during `server pull`                               v HTTP(S)_PROXY
+        registry yes  LAN no                             ┌ agent-proxy (allowlist) ─────┐
+                                                         │ registries, Git hosts yes    │
+                                                         │ AI vendors, anything else no │
                                                          └──────────────────────────────┘
 ```
 

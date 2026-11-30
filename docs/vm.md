@@ -14,9 +14,9 @@ Everything else stays the same: rootless Docker check, one project bind mount at
 ```text
 host (your user)                      rootless Docker container (agent)
 ────────────────                      ──────────────────────────────────────────
-~/Desktop/Projects/myos ─── bind ───► /workspace   kernel, bootloader, build output
-volume <launcher>-vm-myos-<hash> ───► /vm          qcow2 disks (sparse, large)
-/dev/kvm  (only AGENT_SAFE_KVM=1) ──► /dev/kvm     hardware acceleration
+~/Desktop/Projects/myos ─── bind ───> /workspace   kernel, bootloader, build output
+volume <launcher>-vm-myos-<hash> ───> /vm          qcow2 disks (sparse, large)
+/dev/kvm  (only AGENT_SAFE_KVM=1) ──> /dev/kvm     hardware acceleration
                                        │
                                        └─ qemu-system-x86_64 / -aarch64
                                             guest: serial console on the terminal,

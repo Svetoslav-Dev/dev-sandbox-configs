@@ -6,15 +6,15 @@
 
 ```text
  ┌ ollama-safe agent (OpenCode) ───┐   agent-ollama (internal)   ┌ ollama-server ───────────────┐
- │ /workspace = this project only  │──────────────────────────►  │ Ollama ROCm, :11434          │
+ │ /workspace = this project only  │──────────────────────────>  │ Ollama ROCm, :11434          │
  │ no GPU, no login, no ports      │                             │ GPU devices, models volume   │
  └───────────────┬─────────────────┘                             └──────────────┬───────────────┘
-                 │ HTTP(S)_PROXY                              only during `server pull` ▼
-                 ▼                                                  registry.ollama.ai ✓  LAN ✗
+                 │ HTTP(S)_PROXY                              only during `server pull` v
+                 v                                                  registry.ollama.ai yes  LAN no
  ┌ agent-proxy (allowlist) ────────┐
- │ unprivileged, read-only         │──► npm, PyPI, Packagist, crates.io, GitHub, GitLab, Debian ✓
- └─────────────────────────────────┘──► opencode.ai, models.dev, AI vendors, anything else  ✗
-                                         your LAN  ✗ (LAN filter)
+ │ unprivileged, read-only         │──> npm, PyPI, Packagist, crates.io, GitHub, GitLab, Debian yes
+ └─────────────────────────────────┘──> opencode.ai, models.dev, AI vendors, anything else  no
+                                         your LAN  no (LAN filter)
 ```
 
 - **Policy the project cannot change:** OpenCode's settings live in its *system* config, `/etc/opencode/opencode.json` in the read-only image, which project files cannot override. Updates are off (`"update": "disable"`), session sharing is off (`"share": "disabled"`), web search and web fetch are denied, and access outside `/workspace` is denied. Editing files and running commands inside the sandbox is allowed, because the container is the security boundary.
