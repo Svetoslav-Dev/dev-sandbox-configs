@@ -22,6 +22,8 @@
 - **No ports on your machine.** Neither the server nor the proxy publishes ports. `claude-safe` and `chatgpt-safe` cannot reach either of them.
 - **The agent stores no credentials.** Its home volume, `ollama-safe-home`, holds OpenCode's settings and session history only.
 
+**Setting it up:** follow the step-by-step [Debian setup guide](ollama-setup-debian.md), and check progress with `scripts/ollama-safe-check`.
+
 ## Requirements
 
 - **GPU:** the server uses an AMD GPU automatically when `/dev/kfd` and `/dev/dri` exist (in-kernel `amdgpu` driver), and falls back to the CPU otherwise; there is nothing to configure. You do **not** need to install ROCm on the host; it comes in the container image.

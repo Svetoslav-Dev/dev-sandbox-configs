@@ -159,7 +159,7 @@ When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous c
                                                          └──────────────────────────────┘
 ```
 
-See the [ollama-safe guide](docs/ollama.md) for GPU setup, model choice and settings.
+See the [Debian setup guide](docs/ollama-setup-debian.md) to install it, and the [ollama-safe guide](docs/ollama.md) for how it works, model choice and settings.
 
 ## Using the agents from another PC over SSH
 

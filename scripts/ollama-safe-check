@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Read-only preflight check for ollama-safe on Debian. It changes nothing; it
+# reports what is present, what is missing, and what to read next.
+#   scripts/ollama-safe-check
+set -uo pipefail
+
+ok=0 warn=0 fail=0
+pass() { printf '  [ok]   %s\n' "$*"; ok=$((ok + 1)); }
+note() { printf '  [warn] %s\n' "$*"; warn=$((warn + 1)); }
+bad()  { printf '  [FAIL] %s\n' "$*"; fail=$((fail + 1)); }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+echo "System"
+if [[ -r /etc/os-release ]]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  [[ "${ID:-}" == debian ]] && pass "Debian ${VERSION_ID:-?} (${VERSION_CODENAME:-?})" || note "Not Debian (${PRETTY_NAME:-unknown}); the guide targets Debian"
+fi
+mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+mem_gb=$(( mem_kb / 1024 / 1024 ))
+(( mem_gb >= 30 )) && pass "RAM: ${mem_gb} GB" || note "RAM: ${mem_gb} GB; the default model wants ~32 GB (or set OLLAMA_SAFE_MODEL=devstral-small-2:24b)"
+for tool in nsenter iptables realpath sha256sum git; do
+  have "$tool" && pass "$tool found" || bad "$tool missing (see the Debian setup guide, step 1)"
+done
+have setfacl && pass "setfacl found (for the GPU udev rule)" || note "setfacl missing: sudo apt install acl (needed for the GPU udev rule)"
+
+echo "Rootless Docker"
+if ! have docker; then
+  bad "docker not found"
+else
+  if docker info --format '{{json .SecurityOptions}}' 2>/dev/null | grep -q '"name=rootless"'; then
+    pass "docker talks to a rootless engine"
+  else
+    bad "docker is not connected to a rootless engine (DOCKER_HOST / docker context?)"
+  fi
+  version=$(docker version -f '{{.Server.Version}}' 2>/dev/null || true)
+  if [[ "$version" =~ ^([0-9]+)\. ]] && (( BASH_REMATCH[1] >= 26 )); then
+    pass "Docker Engine $version"
+  else
+    bad "Docker Engine '${version:-unknown}' (26 or newer required)"
+  fi
+  pid_file=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.pid
+  [[ -r "$pid_file" ]] && pass "dockerd PID file $pid_file" || bad "no $pid_file (the LAN filter needs it)"
+  if have loginctl; then
+    [[ "$(loginctl show-user "$(id -un)" -P Linger 2>/dev/null)" == yes ]] \
+      && pass "lingering enabled (Docker keeps running without a login)" \
+      || note "lingering off: Docker stops when you log out (sudo loginctl enable-linger $(id -un))"
+  fi
+  root_dir=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)
+  if [[ -n "$root_dir" && -d "$root_dir" ]]; then
+    free_gb=$(df -BG --output=avail "$root_dir" 2>/dev/null | tail -n1 | tr -dc 0-9)
+    (( ${free_gb:-0} >= 60 )) && pass "free space for images and models: ${free_gb} GB" \
+      || note "free space under $root_dir: ${free_gb:-?} GB (images + default model need ~40 GB)"
+  fi
+  for image in ollama-safe-server agent-safe-proxy ollama-safe-agent; do
+    docker image inspect "$image" >/dev/null 2>&1 && pass "image $image built" || bad "image $image missing (setup guide, step 5)"
+  done
+fi
+
+echo "AMD GPU"
+if [[ -d /sys/module/amdgpu ]]; then pass "amdgpu driver loaded"; else note "amdgpu driver not loaded (firmware-amd-graphics, kernel version)"; fi
+if [[ -c /dev/kfd && -d /dev/dri ]]; then
+  pass "/dev/kfd and /dev/dri present"
+  me=$(id -un)
+  for dev in /dev/kfd /dev/dri/renderD*; do
+    [[ -e "$dev" ]] || continue
+    mode=$(stat -c %a "$dev")
+    if [[ "${mode: -1}" =~ [67] ]] || { have getfacl && getfacl -p "$dev" 2>/dev/null | grep -q "^user:$me:rw"; }; then
+      pass "$dev usable by $me without groups"
+    else
+      note "$dev only via group membership; rootless containers usually lose groups (setup guide, step 3)"
+    fi
+  done
+else
+  note "no /dev/kfd or /dev/dri: the model server will run on the CPU"
+fi
+
+echo "Launcher"
+bin=${AGENT_SAFE_BIN:-"$HOME/.local/bin"}
+[[ -x "$bin/ollama-safe" ]] && pass "$bin/ollama-safe installed" || bad "$bin/ollama-safe not installed (setup guide, step 6)"
+projects=${PROJECTS_ROOT:-"$HOME/Desktop/Projects"}
+[[ -d "$projects" ]] && pass "projects root $projects exists" || note "projects root $projects missing (mkdir -p it, or set PROJECTS_ROOT)"
+
+echo
+echo "Result: $ok ok, $warn warnings, $fail failures. See docs/ollama-setup-debian.md."
+(( fail == 0 ))
