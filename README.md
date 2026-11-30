@@ -1,28 +1,49 @@
 # Dev Sandbox Configs
 
-A collection of reproducible **rootless Docker** development environments and launcher scripts for AI coding agents on Debian, Ubuntu, Linux Mint, and Windows through WSL2, including Claude Code, ChatGPT's coding agent (OpenAI Codex CLI), and a local fallback agent that runs open models on your own GPU through Ollama.
+Run AI coding agents (**Claude Code**, **ChatGPT's Codex CLI**, and a **local model agent on your own GPU**) inside locked-down **rootless Docker** containers. Each agent sees only the project you start it in. It cannot reach your home directory, your other projects, your local network or the files it shouldn't read.
 
-The repository includes Dockerfiles for ChatGPT/Codex, Claude PHP/Laravel, Claude Rust/Tauri, and the local Ollama agent and model server, plus rootless Docker launchers. Review them before use. No credentials or Docker volumes are included.
+Targets Debian, Ubuntu and Linux Mint, plus Windows 11 through WSL2. The repository contains only Dockerfiles, launcher scripts and documentation: no credentials, volumes or project data.
 
-| Launcher | Image | Agent | Home volume (login) |
+> **Status:** the launchers are checked by an automated test suite that simulates Docker (`python3 scripts/test-launchers.py`). Building the images and running them on a real rootless Docker host, including the GPU and SSH parts, still needs the [validation checklist](docs/validation.md). Treat this as a reviewed configuration, not a guarantee.
+
+## The agents
+
+| Command | Agent | Toolchain in the image | Login stored in |
 | --- | --- | --- | --- |
-| `chatgpt-safe` | `chatgpt-safe-dev` | OpenAI Codex CLI (ChatGPT sign-in) | `chatgpt-safe-shared-home` |
-| `claude-safe` | `claude-safe-php:2` | Claude Code + PHP/Laravel | `claude-safe-php-home` |
-| `claude-desktop` | `claude-safe-desktop` | Claude Code + Rust/Tauri | `claude-safe-desktop-home` |
-| `ollama-safe` | `ollama-safe-agent` | OpenCode (open source) on local Ollama models, GPU via `ollama-safe server` | `ollama-safe-home` (no login) |
+| `claude-safe` | Claude Code | PHP 8.3, Composer, Node.js 22 | `claude-safe-php-home` |
+| `claude-desktop` | Claude Code | Rust, Tauri build deps, Node.js 22 | `claude-safe-desktop-home` |
+| `chatgpt-safe` | OpenAI Codex CLI (ChatGPT sign-in) | Node.js, Git, ripgrep | `chatgpt-safe-shared-home` |
+| `ollama-safe` | [OpenCode](https://opencode.ai) on local models via Ollama | Node.js, Python, Git | `ollama-safe-home` (no account) |
 
-The PHP image includes PHP, Composer, Node.js 22 and common database extensions. The desktop image includes Rust, Node.js 22 and Linux Tauri build dependencies. The ChatGPT image includes Node.js, Git and ripgrep. The launchers share one script (`launchers/agent-safe`); the name it is installed under selects the image. Package versions and upstream image tags can change on rebuild; review updates before rebuilding.
+All four commands are the same script (`launchers/agent-safe`); the name it is installed under selects the image and login volume. `ollama-safe` is the fallback for when the cloud services are down. It runs open models on your GPU and keeps your code on your machine.
 
-The launchers use `~/Desktop/Projects` by default; set `PROJECTS_ROOT` to another existing projects directory if needed. Run them from a subdirectory of that root. Each launcher uses a persistent home volume shared by projects using that launcher, so those projects' containers can access the same credentials. Agents can reach the internet but not your local network, and common secret files in the project are hidden from them. These controls do not eliminate container escape or data exposure risks.
+## Quick start (Claude or ChatGPT)
+
+Requires rootless Docker; see the [Linux installation guide](docs/installation.md) or the [Windows WSL2 guide](docs/windows.md).
+
+```bash
+docker build -t claude-safe-php:2 docker/claude-php          # build the images you need
+docker build -t chatgpt-safe-dev  docker/chatgpt-dev
+mkdir -p ~/.local/bin
+install -m 700 launchers/claude-safe  ~/.local/bin/claude-safe
+install -m 700 launchers/chatgpt-safe ~/.local/bin/chatgpt-safe
+
+mkdir -p ~/Desktop/Projects/myapp && cd ~/Desktop/Projects/myapp
+claude-safe                      # sign in once; the login is kept in a Docker volume
+chatgpt-safe login               # ChatGPT: device-code sign-in, once
+chatgpt-safe
+```
+
+Run the launchers from a folder **inside** `~/Desktop/Projects` (or set `PROJECTS_ROOT`). They refuse to start anywhere else. For the local GPU agent, follow the [Debian setup guide for ollama-safe](docs/ollama-setup-debian.md).
 
 ## How the agents are isolated from your machine
 
-Each launch puts three layers between the agent and your machine:
+Every launch puts four layers between the agent and your machine:
 
-1. **Rootless Docker.** The Docker daemon runs as your ordinary user inside a user namespace. "root" in a container is your unprivileged user on the host, not real root.
+1. **Rootless Docker.** The Docker daemon runs as your ordinary user inside a user namespace, so "root" in a container is your unprivileged user on the host, not real root.
 2. **Container restrictions.** Read-only image, all Linux capabilities dropped, `no-new-privileges`, and memory and process limits.
 3. **Minimal mounts.** Only the current project folder and the agent's own login volume. Your home directory, SSH keys, other projects and the Docker socket are never mounted. Inside the project, `.env` files, private keys and credential files are covered by empty read-only files.
-4. **Internet, but no local network.** Agents use their own Docker network. On every launch, firewall rules inside rootless Docker's network namespace reject traffic to your LAN, router, VPN/Tailscale ranges and host services. If the rules can't be applied, the launcher refuses to start.
+4. **Internet, but no local network.** Agents get their own Docker network. On every launch, firewall rules inside rootless Docker's network namespace reject traffic to your LAN, router, VPN/Tailscale ranges and host services. If the rules can't be applied, the launcher refuses to start.
 
 ```
 ┌──────────────────────────────── Your machine (Debian / WSL2) ────────────────────────────────┐
@@ -38,10 +59,9 @@ Each launch puts three layers between the agent and your machine:
 │             └─ rootless dockerd  (user namespace: container root = your user, no host root)  │
 │                   │                                                 │                        │
 │   ┌───────────────┴─────────────────────────────────────────────────┼─────────────────────┐  │
-│   │ container: claude-safe / claude-desktop / chatgpt-safe / ollama │                     │  │
+│   │ container: claude-safe / claude-desktop / chatgpt-safe          │                     │  │
 │   │                                                                 ▼                     │  │
 │   │   /workspace  ◄── project-a (read/write, secrets shown as empty files)                │  │
-│   │                                                 agent: claude  or  codex (ChatGPT)    │  │
 │   │   /home/…     ◄── named volume: login + settings for this launcher only               │  │
 │   │   /tmp        ◄── 1 GB tmpfs (gone on exit)                                           │  │
 │   │   /  (image)  ◄── read-only                                                           │  │
@@ -61,6 +81,8 @@ Each launch puts three layers between the agent and your machine:
                                internet: Anthropic / OpenAI APIs, package registries, Git hosts
 ```
 
+`ollama-safe` uses the same container restrictions but a stricter network, described in [ollama-safe](#ollama-safe-local-agent-on-your-gpu) below.
+
 ### What happens when you run a launcher
 
 ```
@@ -74,9 +96,10 @@ Each launch puts three layers between the agent and your machine:
                      │ yes
                      ▼
    installed name selects the image and home volume ── unknown name ───► refuse
-     chatgpt-safe   → chatgpt-safe-dev     + chatgpt-safe-shared-home
      claude-safe    → claude-safe-php:2    + claude-safe-php-home
      claude-desktop → claude-safe-desktop  + claude-safe-desktop-home
+     chatgpt-safe   → chatgpt-safe-dev     + chatgpt-safe-shared-home
+     ollama-safe    → ollama-safe-agent    + ollama-safe-home   (needs `ollama-safe server start`)
                      │
                      ▼
    apply LAN filter in rootless Docker's namespace ── fails or IPv6 on ─► refuse
@@ -92,12 +115,13 @@ Each launch puts three layers between the agent and your machine:
    agent runs in /workspace; the container is deleted on exit (the volumes stay)
 ```
 
-### Claude and ChatGPT are kept apart from each other too
+### Each agent keeps its own login
 
 ```
-   chatgpt-safe ──► chatgpt-safe-shared-home   (ChatGPT/Codex login)
    claude-safe ───► claude-safe-php-home       (Claude login, PHP image)
    claude-desktop ► claude-safe-desktop-home   (Claude login, Rust image)
+   chatgpt-safe ──► chatgpt-safe-shared-home   (ChatGPT/Codex login)
+   ollama-safe ───► ollama-safe-home           (settings only; no account)
 
    Volumes are never shared between launchers. Each one is shared across projects
    used with that launcher, so code in any of those projects can read that login.
@@ -105,9 +129,9 @@ Each launch puts three layers between the agent and your machine:
 
 ### What the agent can still reach
 
-- **Inside its container:** anything it starts there is reachable on `localhost`, such as `php artisan serve`, `npm run dev`, a test database process, or a VM guest. This works as usual.
-- **From your browser:** to open a dev server it runs, publish the port to `127.0.0.1` only, for example `AGENT_SAFE_PORTS=8000,5173 claude-safe`, then open `http://localhost:8000`. Use `--host 0.0.0.0` inside the container so the server listens on more than the container's own loopback.
-- **Hidden files:** to give the agent one specific hidden file for a session, set `AGENT_SAFE_SHOW=".env.testing"` (colon-separated). To hide more files or folders, list them in `.agent-safe-hide` in the project.
+- **Inside its container:** anything it starts there is reachable on `localhost`, such as `php artisan serve`, `npm run dev`, a test database process, or a VM guest.
+- **From your browser:** to open a dev server it runs, publish the port to `127.0.0.1` only, for example `AGENT_SAFE_PORTS=8000,5173 claude-safe`, then open `http://localhost:8000`. The server inside the container must listen on `0.0.0.0`. This is not available for `ollama-safe`.
+- **Hidden files:** to give the agent one specific hidden file for a session, set `AGENT_SAFE_SHOW=".env.testing"` (colon-separated). To hide more files or folders, list them in `.agent-safe-hide` in the project. That file can add hides but never remove them.
 
 ```
   agent ──► localhost:8000 inside the container            ✓  its own servers, DBs, VMs
@@ -117,7 +141,14 @@ Each launch puts three layers between the agent and your machine:
   you   ──► http://127.0.0.1:8000  (AGENT_SAFE_PORTS=8000)  ✓  only on this machine
 ```
 
-**What this does *not* protect against:** the agent can read and change everything in the mounted project except the hidden files. Secrets inside ordinary files, such as hard-coded keys or Git history, are not detected. It has internet access, so it can send project contents out. The LAN filter covers IPv4; the agent network refuses to start with IPv6 enabled. A kernel or container-runtime vulnerability could still allow an escape, which rootless mode limits to your user account. See [security](docs/security.md).
+### What this does *not* protect against
+
+- **The project itself:** the agent can read and change everything in the mounted project except the hidden files. Hiding is pattern-based, so secrets in ordinary files or in Git history are not detected.
+- **Uploads:** agents with internet access can send project contents out. `ollama-safe` is limited to its allowlist.
+- **IPv6:** the LAN filter covers IPv4, so the agent network refuses to start if IPv6 is enabled on it.
+- **Container escapes:** a kernel or container-runtime vulnerability could still allow an escape. Rootless mode limits that to your user account.
+
+See [security](docs/security.md) for the full trust model.
 
 ## VM mode: testing operating systems
 
@@ -140,9 +171,11 @@ Set `AGENT_SAFE_VM=1` to give the agent QEMU inside its container, a large persi
 
 See the [VM mode guide](docs/vm.md) for building the VM images, disk space, KVM under rootless Docker, and working with disk images without `mount`.
 
-## ollama-safe: local fallback agent on your GPU
+## ollama-safe: local agent on your GPU
 
-When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous coding agent backed by models running on your own GPU (for example a 16 GB AMD card through ROCm). It needs no account. The agent is [OpenCode](https://opencode.ai), an open-source agent similar to Claude Code, locked to a policy the project cannot change. **Privacy is enforced by the network:** the agent sits on an internal network with the model server. Its only way out is an allowlist proxy that reaches package registries and Git hosts, never AI vendors or OpenCode's own services. The model server is the only container with the GPU, and it goes online only while you run `ollama-safe server pull`.
+When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous coding agent backed by open models running on your own GPU, for example a 16 GB AMD card through ROCm. It needs no account. The agent is [OpenCode](https://opencode.ai), an open-source agent similar to Claude Code, locked to a policy the project cannot change. The default model is `qwen3.6:35b`.
+
+**Privacy is enforced by the network, not by trusting the agent.** The agent sits on an internal network with the model server. Its only way out is an allowlist proxy that reaches package registries and Git hosts, never AI vendors or OpenCode's own services. The model server is the only container with the GPU, and it goes online only while you run `ollama-safe server pull`.
 
 ```
  ollama-safe server start                      cd ~/Desktop/Projects/myapp && ollama-safe
@@ -159,7 +192,8 @@ When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous c
                                                          └──────────────────────────────┘
 ```
 
-See the [Debian setup guide](docs/ollama-setup-debian.md) to install it, and the [ollama-safe guide](docs/ollama.md) for how it works, model choice and settings.
+- **Set it up:** the [Debian setup guide](docs/ollama-setup-debian.md), with `scripts/ollama-safe-check` to see what is still missing.
+- **How it works:** the [ollama-safe guide](docs/ollama.md) covers model choice, the allowlist and settings.
 
 ## Using the agents from another PC over SSH
 
@@ -174,12 +208,27 @@ A second computer can start agents on this machine through a **restricted SSH ke
 
 See [remote access over SSH](docs/remote-ssh.md).
 
-## Before committing or uploading to GitHub
+## Documentation
 
-1. Review every file for secrets, personal tokens, internal service addresses and other private data.
-2. **Do not add** Docker volumes, `.env` files, ChatGPT/Codex/Claude authentication files, SSH keys, private project data or session logs.
-3. Inspect staged files with `git diff --cached` before committing.
-4. Keep the GitHub repository private initially, until you've completed a security review.
-5. Don't assume these launchers provide a complete security boundary; assess network access, user namespaces, mounts and writable credential storage as part of your threat model.
+| Guide | What it covers |
+| --- | --- |
+| [Linux installation](docs/installation.md) | Rootless Docker on Debian/Ubuntu/Mint, building images, installing launchers |
+| [Windows 11 (WSL2)](docs/windows.md) | Running the Linux launchers inside WSL2 |
+| [Authentication](docs/authentication.md) | How logins persist in Docker volumes, and the sharing trade-off |
+| [Security](docs/security.md) | Intended controls and trust boundaries |
+| [VM mode](docs/vm.md) | QEMU, `vmctl`, disk space, KVM |
+| [ollama-safe](docs/ollama.md) | Local agent, model server, allowlist proxy, model choice |
+| [ollama-safe on Debian](docs/ollama-setup-debian.md) | Step-by-step setup for the local agent |
+| [Remote SSH access](docs/remote-ssh.md) | Restricted key, gate script, client script |
+| [Validation](docs/validation.md) | Checklist for testing on a real host |
+| [Troubleshooting](docs/troubleshooting.md) | Known errors and safe diagnostics |
 
-See [Linux installation](docs/installation.md), [Windows WSL2 setup](docs/windows.md), [authentication](docs/authentication.md), [security](docs/security.md), [VM mode](docs/vm.md), [ollama-safe](docs/ollama.md), [remote SSH access](docs/remote-ssh.md) and [troubleshooting](docs/troubleshooting.md).
+## Contributing and keeping your copy clean
+
+- **Never commit secrets:** no Docker volumes, `.env` files, Claude/ChatGPT authentication files, SSH keys, private project data or session logs. `.gitignore` covers the common ones; check `git diff --cached` before every commit.
+- **Keep the protections:** changes must keep the safeguards listed in [`AGENTS.md`](AGENTS.md). Run `python3 scripts/test-launchers.py` before sending them.
+- **Mind your commit email:** Git records your address in every commit. Use your GitHub `noreply` address if you don't want it published.
+
+## License
+
+[MIT](LICENSE)
