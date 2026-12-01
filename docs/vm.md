@@ -9,12 +9,12 @@ VM mode lets an agent boot and test operating systems with QEMU **inside its own
 | No VM storage | A persistent named volume for this project mounted at `/vm` for disk images |
 | No devices | Still no devices; `/dev/kvm` only with `AGENT_SAFE_KVM=1` as well |
 
-Everything else stays the same: rootless Docker check, one project bind mount at `/workspace`, read-only root filesystem, all capabilities dropped, `no-new-privileges`.
+Everything else stays the same: rootless Docker check, one project bind mount at `/workspace/<folder-name>`, read-only root filesystem, all capabilities dropped, `no-new-privileges`.
 
 ```text
 host (your user)                      rootless Docker container (agent)
 ────────────────                      ──────────────────────────────────────────
-~/Desktop/Projects/myos ─── bind ───> /workspace   kernel, bootloader, build output
+~/Desktop/Projects/myos ─── bind ───> /workspace/myos   kernel, bootloader, build output
 volume <launcher>-vm-myos-<hash> ───> /vm          qcow2 disks (sparse, large)
 /dev/kvm  (only AGENT_SAFE_KVM=1) ──> /dev/kvm     hardware acceleration
                                        │
@@ -63,18 +63,18 @@ df -h ~/.local/share/docker
 docker system df -v          # per-volume usage
 ```
 
-Build output such as kernels, ISOs and root filesystem images can stay in `/workspace` (your project folder) instead. The 1 GB `/tmp` tmpfs counts against memory and is not meant for disk images.
+Build output such as kernels, ISOs and root filesystem images can stay in your project folder at `/workspace/<folder-name>` instead. The 1 GB `/tmp` tmpfs counts against memory and is not meant for disk images.
 
 ## `vmctl` inside the container
 
 ```bash
 vmctl create myos 64G                          # sparse qcow2 disk in /vm
 vmctl list                                     # disks and free space
-vmctl boot myos --iso /workspace/build/os.iso  # install/boot from an ISO
-vmctl boot /workspace/build/os.iso --snapshot  # boot an ISO or raw image directly, keep nothing
+vmctl boot myos --iso ./build/os.iso  # install/boot from an ISO
+vmctl boot ./build/os.iso --snapshot  # boot an ISO or raw image directly, keep nothing
 vmctl boot myos --uefi --mem 4G --cpus 4       # OVMF firmware instead of BIOS
 vmctl boot myos --arch aarch64                 # ARM64 guest (UEFI)
-vmctl boot x --kernel /workspace/bzImage --initrd /workspace/initrd.img --append "console=ttyS0"
+vmctl boot x --kernel ./bzImage --initrd ./initrd.img --append "console=ttyS0"
 vmctl boot myos --timeout 120 -- -s            # stop after 120 s; extra args go to QEMU (-s: gdb stub on :1234)
 vmctl resize myos +32G
 vmctl rm myos

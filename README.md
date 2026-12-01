@@ -65,7 +65,7 @@ Every launch puts four layers between the agent and your machine:
 │   ┌───────────────┴─────────────────────────────────────────────────┼─────────────────────┐  │
 │   │ container: claude-safe / chatgpt-safe / ollama-safe             │                     │  │
 │   │                                                                 v                     │  │
-│   │   /workspace  <── project-a (read/write, secrets shown as empty files)                │  │
+│   │   /workspace/project-a <── project-a (read/write, secrets shown as empty files)                │  │
 │   │   /home/...   <── named volume: login + settings for this launcher only               │  │
 │   │   /tmp        <── 1 GB tmpfs (gone on exit)                                           │  │
 │   │   /  (image)  <── read-only                                                           │  │
@@ -112,10 +112,10 @@ Every launch puts four layers between the agent and your machine:
                      │
                      v
    docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges ...
-              --network agent-safe   -v project-a:/workspace   -v <home volume>:/home/<agent>
+              --network agent-safe   -v project-a:/workspace/project-a   -v <home volume>:/home/<agent>
                      │
                      v
-   agent runs in /workspace; the container is deleted on exit (the volumes stay)
+   agent runs in /workspace/project-a; the container is deleted on exit (the volumes stay)
 ```
 
 ### Each agent keeps its own login
@@ -160,11 +160,11 @@ Set `AGENT_SAFE_VM=1` to give the agent QEMU inside its container, a large persi
 ```text
   AGENT_SAFE_VM=1 [AGENT_SAFE_KVM=1] claude-safe
   ┌───────────────── container (same restrictions as above) ─────────────────┐
-  │  /workspace <── project folder: kernel, bootloader, ISO build output     │
+  │  /workspace/myos <── project folder: kernel, bootloader, ISO build output     │
   │  /vm        <── volume claude-safe-vm-<project>-<hash>: qcow2 disks      │
   │  /dev/kvm   <── only with AGENT_SAFE_KVM=1                               │
   │                                                                          │
-  │   vmctl boot myos --iso /workspace/os.iso                                │
+  │   vmctl boot myos --iso /workspace/myos/os.iso                                │
   │     └─> qemu-system-x86_64 ─> ┌ guest OS ───────────────────────────┐    │
   │                               │ serial console -> agent terminal    │    │
   │                               │ user-mode NAT; no host ports opened │    │
@@ -185,7 +185,7 @@ When Anthropic or OpenAI is unavailable, `ollama-safe` gives you an autonomous c
           │                                                    │
           v                                                    v
  ┌ ollama-server ─────────────┐  agent-ollama (internal) ┌ ollama-safe agent ───────────┐
- │ Ollama + ROCm, GPU devices │<─────────────────────────│ OpenCode, /workspace only    │
+ │ Ollama + ROCm, GPU devices │<─────────────────────────│ OpenCode, project only    │
  │ models volume              │                          │ no GPU, no login             │
  └────────────┬───────────────┘                          └──────────────┬───────────────┘
               v only during `server pull`                               v agent-safe (LAN filter)

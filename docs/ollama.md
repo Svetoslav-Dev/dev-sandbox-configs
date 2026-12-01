@@ -14,7 +14,7 @@ It uses the same sandbox as `claude-safe` and `chatgpt-safe`: only the current p
          v                                                          v
  ┌ agent: ollama-safe ─────────────┐               ┌ model server: ollama-server ────┐
  │ OpenCode                        │  agent-ollama │ Ollama + ROCm                   │
- │ /workspace = this project only  │──────────────>│ GPU devices, models volume      │
+ │ /workspace/<folder-name> only   │──────────────>│ GPU devices, models volume      │
  │ no GPU, no login                │   (private)   │ no ports, no internet           │
  └────────────────┬────────────────┘               └────────────────┬────────────────┘
                   │ agent-safe network                              │ only during `server pull`
@@ -24,7 +24,7 @@ It uses the same sandbox as `claude-safe` and `chatgpt-safe`: only the current p
 
 - **The agent** (`ollama-safe` image) is where OpenCode runs and edits your project. It has the same internet access as the other agents, so it can install packages and clone repositories. It never gets the GPU.
 - **The model server** (`ollama-safe-server` image) runs the model on your GPU. It publishes no ports, only `ollama-safe` agents can reach it, and it is offline except while you run `ollama-safe server pull`. It keeps running between sessions so the model stays loaded.
-- **OpenCode's settings are locked.** They live in `/etc/opencode/opencode.json` inside the read-only image, which project files cannot override. Updates and session sharing are off, web search and web fetch are denied, and access outside `/workspace` is denied. Editing files and running commands is allowed: the container is the security boundary.
+- **OpenCode's settings are locked.** They live in `/etc/opencode/opencode.json` inside the read-only image, which project files cannot override. Updates and session sharing are off, web search and web fetch are denied, and access outside the project directory is denied. Editing files and running commands is allowed: the container is the security boundary.
 - **No credentials are stored.** The `ollama-safe-home` volume holds only OpenCode's settings and session history.
 
 **What this does not protect against:** the agent can reach the internet, so a misbehaving model, or a prompt injection hidden in a project file, could still send data out with a command such as `curl`. That is the same risk as with the other two agents. The difference is that `ollama-safe` sends nothing to a vendor by design.

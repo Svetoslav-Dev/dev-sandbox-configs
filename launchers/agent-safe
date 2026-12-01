@@ -66,6 +66,11 @@ check_project_folder() {
   if [[ "$root" == / || "$project" != "$root/"* || "$project" == "$root" ]]; then
     echo "Run from a project subdirectory inside $projects_root." >&2; exit 1
   fi
+  local folder=${project##*/}
+  if [[ "$folder" == *[,:]* || "$folder" == *$'\n'* ]]; then
+    echo "Project folder names cannot contain a comma, colon or newline." >&2; exit 1
+  fi
+  workspace="/workspace/$folder"
 }
 
 # ============================================================================
@@ -285,9 +290,9 @@ hide_path() {
     exit 1
   fi
   if [[ -d "$path" ]]; then
-    hide_flags+=(--tmpfs "/workspace/$rel:ro,size=4k")
+    hide_flags+=(--tmpfs "$workspace/$rel:ro,size=4k")
   else
-    hide_flags+=(--mount "type=bind,source=/dev/null,target=/workspace/$rel,readonly")
+    hide_flags+=(--mount "type=bind,source=/dev/null,target=$workspace/$rel,readonly")
   fi
   hidden+=("$rel")
 }
@@ -324,11 +329,11 @@ start_container() {
     --memory "$memory" --memory-swap "$memory" --pids-limit "$pids" \
     "${net_flags[@]}" \
     "${agent_env[@]}" \
-    --mount "type=bind,source=$project,target=/workspace" \
+    --mount "type=bind,source=$project,target=$workspace" \
     --mount "type=volume,source=$volume,target=$home" \
     "${hide_flags[@]}" \
     "${vm_flags[@]}" \
-    --workdir /workspace "$image" "$@"
+    --workdir "$workspace" "$image" "$@"
 }
 
 # ============================================================================

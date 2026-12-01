@@ -60,13 +60,18 @@ esac
     ):
         result = run(name, project)
         assert result.returncode == 0, result.stderr
-        for value in (image, volume, "target=/workspace", "--read-only", "--cap-drop", "--pids-limit", "--workdir"):
+        for value in (image, volume, "--read-only", "--cap-drop", "--pids-limit"):
             assert value in result.stdout, (name, value)
         lines = result.stdout.splitlines()
+        assert f"type=bind,source={project},target=/workspace/example" in lines
+        assert lines[lines.index("--workdir") + 1] == "/workspace/example"
         assert "-i" in lines and "-t" not in lines and "-it" not in lines, (name, "tty without a terminal")
         assert "/tmp:rw,exec,nosuid,nodev,size=1g" in lines, (name, "tmpfs options")
         assert run(name, root).returncode != 0
         assert run(name, base).returncode != 0
+    unsupported = root / "bad:name"
+    unsupported.mkdir()
+    assert "comma, colon or newline" in run("claude-safe", unsupported).stderr
     outside = base / "outside"
     outside.mkdir()
     escape = root / "escape"
@@ -99,7 +104,7 @@ esac
         vm_mounts = [line for line in lines if line.endswith(",target=/vm")]
         assert len(vm_mounts) == 1 and vm_mounts[0].startswith(f"type=volume,source={name}-vm-example-"), (name, vm_mounts)
         assert "12g" in lines and "2048" in lines and "/dev/kvm" not in lines, (name, "vm limits")
-        assert "target=/workspace" in result.stdout and "--read-only" in lines and "--cap-drop" in lines
+        assert f"type=bind,source={project},target=/workspace/example" in lines and "--read-only" in lines and "--cap-drop" in lines
     # Same project, same volume; a different project gets a different volume.
     other = root / "other project"
     other.mkdir()
@@ -111,6 +116,7 @@ esac
     out, mounts = vm_mount(other)
     assert out.returncode == 0 and mounts and mounts != vm_mount(project)[1]
     assert "source=claude-safe-vm-other-project-" in mounts[0], mounts
+    assert f"type=bind,source={other},target=/workspace/other project" in out.stdout.splitlines()
     out, _ = vm_mount(project, {"AGENT_SAFE_VM_MEMORY": "20g"})
     assert out.returncode == 0 and "20g" in out.stdout.splitlines()
     for bad in ("20", "lots", "0g", "4g --privileged"):
@@ -155,14 +161,14 @@ esac
     assert result.returncode == 0, result.stderr
     out = result.stdout
     for rel in (".env", ".env.local", "keys/server.pem", "ssh/id_ed25519", "auth.json", "src/app.py"):
-        assert f"type=bind,source=/dev/null,target=/workspace/{rel},readonly" in out, ("hidden", rel)
-    assert out.count("target=/workspace/.env,") == 1, "no duplicate mask"
-    assert "/workspace/private:ro,size=4k" in out
+        assert f"type=bind,source=/dev/null,target=/workspace/secrets-demo/{rel},readonly" in out, ("hidden", rel)
+    assert out.count("target=/workspace/secrets-demo/.env,") == 1, "no duplicate mask"
+    assert "/workspace/secrets-demo/private:ro,size=4k" in out
     for rel in (".env.example", "id_ed25519.pub", "node_modules", "linked", "outside", "missing.txt"):
-        assert f"/workspace/{rel}" not in out and f"/{rel}," not in out, ("not hidden", rel)
+        assert f"/workspace/secrets-demo/{rel}" not in out and f"/{rel}," not in out, ("not hidden", rel)
     result = launch(demo, {"AGENT_SAFE_SHOW": ".env:keys/server.pem"})
-    assert "target=/workspace/.env," not in result.stdout and "target=/workspace/keys/server.pem," not in result.stdout
-    assert "target=/workspace/.env.local," in result.stdout
+    assert "target=/workspace/secrets-demo/.env," not in result.stdout and "target=/workspace/secrets-demo/keys/server.pem," not in result.stdout
+    assert "target=/workspace/secrets-demo/.env.local," in result.stdout
     (demo / "a,b.key").write_text("x")
     assert launch(demo).returncode != 0, "comma in hidden name must refuse"
     assert launch(demo, {"AGENT_SAFE_SHOW": "a,b.key"}).returncode == 0
@@ -170,6 +176,8 @@ esac
     result = launch(project, name="ollama-safe")
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
+    assert f"type=bind,source={project},target=/workspace/example" in lines
+    assert lines[lines.index("--workdir") + 1] == "/workspace/example"
     nets = [lines[i + 1] for i, line in enumerate(lines) if line == "--network"]
     assert nets == ["agent-safe", "agent-ollama"], nets
     for value in ("ollama-safe", "type=volume,source=ollama-safe-home,target=/home/opencode",
