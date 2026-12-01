@@ -2,7 +2,7 @@
 
 These steps exercise real images and containers. Run them on Debian, Ubuntu, Mint, or inside a WSL2 distribution with a working rootless Docker Engine, after reviewing the [Linux guide](linux.md). Builds download software and can take time and disk space. Do not use a project containing secrets for the first test.
 
-1. From the repository root, run `python3 scripts/test-launchers.py`. This checks launcher arguments using a Docker mock; it does not start a container.
+1. From the repository root, run `python3 scripts/test-launchers-with-mock-docker.py`. This checks launcher arguments using a Docker mock; it does not start a container.
 2. Confirm `docker info --format '{{json .SecurityOptions}}'` includes `name=rootless`. Build the two agent images using the commands in the Linux guide. Record failures without sharing credentials or private data.
 3. Create an empty test project under the configured projects root, for example `mkdir -p "$HOME/Desktop/Projects/sandbox-test"`, and enter it. Install each reviewed launcher as described in the Linux guide. Run each launcher in turn and verify that it starts and sees the empty project. Exit each session normally. Check that the same launcher refuses to start from the projects root itself or a directory outside it.
 4. While each test container is running, use `docker ps` and inspect its configuration locally to confirm the selected image, working directory and project bind mount at `/workspace/<folder-name>`, expected named home volume, read-only root filesystem, capability drop, security options, and resource limits. Avoid publishing inspect output: it may expose host paths or environment values. Confirm the project can be read and modified as intended.

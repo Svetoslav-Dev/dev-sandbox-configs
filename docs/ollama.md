@@ -285,4 +285,4 @@ More in [troubleshooting](troubleshooting.md).
 
 ## Not tested on real hardware yet
 
-The image builds, GPU detection and access under rootless Docker, OpenCode's connection to Ollama, and the two-network setup have only been checked with a simulated Docker command (`scripts/test-launchers.py`). Use the [validation checklist](validation.md) on your machine.
+The image builds, GPU detection and access under rootless Docker, OpenCode's connection to Ollama, and the two-network setup have only been checked with a simulated Docker command (`scripts/test-launchers-with-mock-docker.py`). Use the [validation checklist](validation.md) on your machine.

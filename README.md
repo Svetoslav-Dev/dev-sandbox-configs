@@ -4,7 +4,7 @@ Run AI coding agents (**Claude Code**, **ChatGPT's Codex CLI**, and a **local mo
 
 Targets Debian, Ubuntu and Linux Mint, plus Windows 11 through WSL2. The repository contains only Dockerfiles, launcher scripts and documentation: no credentials, volumes or project data.
 
-> **Status:** the launchers are checked by an automated test suite that simulates Docker (`python3 scripts/test-launchers.py`). Building the images and running them on a real rootless Docker host, including the GPU parts, still needs the [validation checklist](docs/validation.md). Treat this as a reviewed configuration, not a guarantee.
+> **Status:** the launchers are checked by an automated test suite that simulates Docker (`python3 scripts/test-launchers-with-mock-docker.py`). Building the images and running them on a real rootless Docker host, including the GPU parts, still needs the [validation checklist](docs/validation.md). Treat this as a reviewed configuration, not a guarantee.
 
 ## The agents
 
@@ -209,7 +209,7 @@ The [ollama-safe guide](docs/ollama.md) covers step-by-step setup on Debian, mod
 ## Contributing and keeping your copy clean
 
 - **Never commit secrets:** no Docker volumes, `.env` files, Claude/ChatGPT authentication files, SSH keys, private project data or session logs. `.gitignore` covers the common ones; check `git diff --cached` before every commit.
-- **Keep the protections:** changes must keep the protections described in [How the agents are isolated](#how-the-agents-are-isolated-from-your-machine). Run `python3 scripts/test-launchers.py` before sending them.
+- **Keep the protections:** changes must keep the protections described in [How the agents are isolated](#how-the-agents-are-isolated-from-your-machine). Run `python3 scripts/test-launchers-with-mock-docker.py` before sending them.
 - **Dockerfile lint:** GitHub Actions checks every Dockerfile with hadolint on each push and pull request (`.github/workflows/lint.yml`).
 - **Mind your commit email:** Git records your address in every commit. Use your GitHub `noreply` address if you don't want it published.
 
