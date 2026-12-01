@@ -40,6 +40,8 @@ chatgpt-safe
 
 Run the launchers from a folder **inside** `~/Desktop/Projects` (or set `PROJECTS_ROOT`). They refuse to start anywhere else. After updating this repository, run the `install` lines again: the installed commands are copies. For the local GPU agent, follow the [ollama-safe guide](docs/ollama.md).
 
+All three launchers start in `/workspace/<folder-name>` inside the container. For example, launch from `~/Desktop/Projects/my-app` to work in `/workspace/my-app`. To pick up this path change with an existing installation, reinstall the shared launcher under the names you use. The images can stay as they are.
+
 ## How the agents are isolated from your machine
 
 Every launch puts four layers between the agent and your machine:
