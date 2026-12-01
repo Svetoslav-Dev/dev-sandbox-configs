@@ -1,6 +1,8 @@
-# Dev Sandbox Configs
+# LLM-Containers
 
 Run AI coding agents (**Claude Code**, **ChatGPT's Codex CLI**, and a **local model agent on your own GPU**) inside locked-down **rootless Docker** containers. Each agent sees only the project you start it in. It cannot reach your home directory, your other projects, your local network or the files it shouldn't read.
+
+All three launchers open the selected project at `/workspace/<folder-name>`. For example, launching from `~/Desktop/Projects/my-app` opens `/workspace/my-app` inside the container.
 
 Targets Debian, Ubuntu and Linux Mint, plus Windows 11 through WSL2. The repository contains only Dockerfiles, launcher scripts and documentation: no credentials, volumes or project data.
 
@@ -39,8 +41,6 @@ chatgpt-safe
 ```
 
 Run the launchers from a folder **inside** `~/Desktop/Projects` (or set `PROJECTS_ROOT`). They refuse to start anywhere else. After updating this repository, run the `install` lines again: the installed commands are copies. For the local GPU agent, follow the [ollama-safe guide](docs/ollama.md).
-
-All three launchers start in `/workspace/<folder-name>` inside the container. For example, launch from `~/Desktop/Projects/my-app` to work in `/workspace/my-app`. To pick up this path change with an existing installation, reinstall the shared launcher under the names you use. The images can stay as they are.
 
 ## How the agents are isolated from your machine
 
